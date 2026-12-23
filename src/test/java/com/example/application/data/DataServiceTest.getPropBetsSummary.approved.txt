@@ -1,4 +1,4 @@
-com.example.application.data.PropBetsSummary[betType=Proposal,betValue=Yes,betters=[jane_doe, john_doe],question=Will Kelce propose at the game?,isWinner=Optional[true],isLocked=true]
-com.example.application.data.PropBetsSummary[betType=Proposal,betValue=No,betters=[jack_doe, jill_doe],question=Will Kelce propose at the game?,isWinner=Optional[false],isLocked=false]
-com.example.application.data.PropBetsSummary[betType=Coin Toss,betValue=Chiefs,betters=[jack_doe, jill_doe],question=Who wins the coin toss?,isWinner=Optional[true],isLocked=true]
-com.example.application.data.PropBetsSummary[betType=Coin Toss,betValue=Eagles,betters=[jack_doe, jill_doe],question=Who wins the coin toss?,isWinner=Optional[false],isLocked=false]
+Prop Bets Summary[0] = PropBetsSummary[betType=Proposal, betValue=Yes, betters=[jane_doe, john_doe], question=Will Kelce propose at the game?, isWinner=Optional[true], isLocked=true]
+Prop Bets Summary[1] = PropBetsSummary[betType=Proposal, betValue=No, betters=[jack_doe, jill_doe], question=Will Kelce propose at the game?, isWinner=Optional[false], isLocked=false]
+Prop Bets Summary[2] = PropBetsSummary[betType=Coin Toss, betValue=Chiefs, betters=[jack_doe, jill_doe], question=Who wins the coin toss?, isWinner=Optional[true], isLocked=true]
+Prop Bets Summary[3] = PropBetsSummary[betType=Coin Toss, betValue=Eagles, betters=[jack_doe, jill_doe], question=Who wins the coin toss?, isWinner=Optional[false], isLocked=false]

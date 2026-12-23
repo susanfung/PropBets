@@ -9,8 +9,4 @@ public record PropBetsSummary(String betType,
                               String question,
                               Optional<Boolean> isWinner,
                               Boolean isLocked) {
-    @Override
-    public String toString() {
-        return getClass().getName() + "[betType=" + betType + ",betValue=" + betValue + ",betters=" + betters + ",question=" + question + ",isWinner=" + isWinner + ",isLocked=" + isLocked + "]";
-    }
 }

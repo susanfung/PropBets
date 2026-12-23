@@ -1,7 +1,10 @@
 package com.example.application.data;
 
+import com.example.application.jooq.tables.PropbetsSummary;
 import com.example.application.supabase.SupabaseService;
+import org.jooq.Condition;
 import org.jooq.DSLContext;
+import org.jooq.impl.DSL;
 import org.json.JSONArray;
 import org.json.JSONObject;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -12,6 +15,7 @@ import java.math.RoundingMode;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -20,6 +24,7 @@ import java.util.Set;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
+import static com.example.application.jooq.Tables.PROPBETS_SUMMARY;
 import static com.example.application.jooq.Tables.USER_BETS_SUMMARY;
 
 @Service
@@ -85,31 +90,29 @@ public class DataService {
                          .toList();
     }
 
-    public List<PropBetsSummary> getPropBetsSummary(String query) {
-        List<PropBetsSummary> propBetsSummaries = new ArrayList<>();
+    public List<PropBetsSummary> getPropBetsSummary(Boolean lockPropBets) {
+        Condition condition = Boolean.TRUE.equals(lockPropBets)
+                ? PROPBETS_SUMMARY.IS_LOCKED.eq(false)
+                                            .or(PROPBETS_SUMMARY.IS_LOCKED.isNull())
+                : DSL.trueCondition();
 
-        try {
-            JSONArray arr = new JSONArray(supabaseService.get(TABLE_PROP_BETS_SUMMARY, query));
-
-            for (int i = 0; i < arr.length(); i++) {
-                JSONObject obj = arr.getJSONObject(i);
-
-                PropBetsSummary summary = new PropBetsSummary(
-                        obj.optString(BET_TYPE),
-                        obj.optString(BET_VALUE),
-                        toStringSet(obj.optJSONArray(BETTERS)),
-                        obj.optString(QUESTION),
-                        obj.has(IS_WINNER) && !obj.isNull(IS_WINNER) ? Optional.of(obj.getBoolean(IS_WINNER)) : Optional.empty(),
-                        obj.optBoolean(IS_LOCKED)
-                );
-
-                propBetsSummaries.add(summary);
-            }
-        } catch (Exception e) {
-            throw new RuntimeException("Failed to fetch prop bets summary from Supabase", e);
-        }
-
-        return propBetsSummaries;
+        return dslContext.select()
+                         .from(PROPBETS_SUMMARY)
+                         .where(condition)
+                         .fetch()
+                         .stream()
+                         .map(record -> new PropBetsSummary(
+                                 record.get(PROPBETS_SUMMARY.BET_TYPE),
+                                 record.get(PROPBETS_SUMMARY.BET_VALUE),
+                                 Optional.ofNullable(record.get(PROPBETS_SUMMARY.BETTERS))
+                                         .map(Arrays::asList)
+                                         .map(HashSet::new)
+                                         .orElseGet(HashSet::new),
+                                 record.get(PROPBETS_SUMMARY.QUESTION),
+                                 Optional.ofNullable(record.get(PROPBETS_SUMMARY.IS_WINNER)),
+                                 Optional.ofNullable(record.get(PROPBETS_SUMMARY.IS_LOCKED)).orElse(false)
+                         ))
+                         .toList();
     }
 
     public List<ScoreBetsSummary> getScoreBetsSummary(String query) {
@@ -776,7 +779,7 @@ public class DataService {
     public void lockPropBets() {
         try {
             List<PropBet> propBets = getPropBets(UNLOCKED_FILTER);
-            List<PropBetsSummary> propBetsSummary = getPropBetsSummary(UNLOCKED_FILTER);
+            List<PropBetsSummary> propBetsSummary = getPropBetsSummary(true);
             List<ScoreBetsSummary> scoreBetsSummary = getScoreBetsSummary(UNLOCKED_FILTER);
             List<UserBet> userBets = getUserBets(UNLOCKED_FILTER);
 

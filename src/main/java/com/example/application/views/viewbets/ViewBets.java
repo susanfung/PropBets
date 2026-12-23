@@ -114,7 +114,7 @@ public class ViewBets extends VerticalLayout {
             add(rowsForScoreBoard);
         });
 
-        List<PropBetsSummary> propBetsSummaries = this.dataService.getPropBetsSummary("");
+        List<PropBetsSummary> propBetsSummaries = this.dataService.getPropBetsSummary(false);
         Map<String, List<PropBetsSummary>> groupedSummaries = propBetsSummaries.stream()
                                                                                .collect(Collectors.groupingBy(PropBetsSummary::question));
 
