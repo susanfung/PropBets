@@ -1,8 +1,11 @@
 package com.example.application.data;
 
 import com.example.application.supabase.SupabaseService;
+import org.jooq.DSLContext;
+import org.jooq.Record;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.mockito.Answers;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.Mockito;
@@ -12,6 +15,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.stream.Stream;
 
 import static com.example.application.data.DataService.TABLE_PROP_BETS;
 import static com.example.application.data.DataService.TABLE_PROP_BETS_SUMMARY;
@@ -21,30 +25,50 @@ import static com.example.application.data.DataService.TABLE_SCOREBOARD_EVENTS_T
 import static com.example.application.data.DataService.TABLE_SCORE_BETS_SUMMARY;
 import static com.example.application.data.DataService.TABLE_USER_BETS;
 import static com.example.application.data.DataService.TABLE_USER_BETS_SUMMARY;
+import static com.example.application.jooq.Tables.USER_BETS_SUMMARY;
 import static org.approvaltests.Approvals.verify;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 class DataServiceTest {
     @Mock
     private SupabaseService mockSupabaseService;
+
+    @Mock(answer = Answers.RETURNS_DEEP_STUBS)
+    private DSLContext mockDslContext;
 
     private DataService dataService;
 
     @BeforeEach
     void setUp() {
         MockitoAnnotations.openMocks(this);
-        dataService = new DataService(mockSupabaseService);
+        dataService = new DataService(mockSupabaseService, mockDslContext);
     }
 
     @Test
-    void getUserBetsSummary() throws Exception {
-        String response = "[{\"username\":\"john_doe\",\"number_of_bets_made\":5,\"amount_owing\":100.0,\"number_of_bets_won\":3,\"amount_won\":150.0,\"net_amount\":50.0,\"amount_of_scoreboard_bets_won\":36.99,\"number_of_scoreboard_bets_won\":4,\"amount_of_propbets_won\":2.4,\"number_of_propbets_won\":1}]";
+    void getUserBetsSummary() {
+        Record record = mock(Record.class);
 
-        Mockito.when(mockSupabaseService.get(Mockito.eq(TABLE_USER_BETS_SUMMARY), Mockito.anyString())).thenReturn(response);
+        when(record.get(USER_BETS_SUMMARY.USERNAME))
+                .thenReturn("john_doe");
+        when(record.get(USER_BETS_SUMMARY.NUMBER_OF_BETS_MADE))
+                .thenReturn(5);
+        when(record.get(USER_BETS_SUMMARY.AMOUNT_OWING))
+                .thenReturn(100.0);
+        when(record.get(USER_BETS_SUMMARY.NUMBER_OF_BETS_WON))
+                .thenReturn(3);
+        when(record.get(USER_BETS_SUMMARY.AMOUNT_WON))
+                .thenReturn(150.0);
+        when(record.get(USER_BETS_SUMMARY.NET_AMOUNT))
+                .thenReturn(50.0);
 
-        String result = dataService.getUserBetsSummary()
-                                   .stream()
-                                   .map(UserBetsSummary::toString)
-                                   .reduce("", (s1, s2) -> s1 + s2 + "\n");
+        when(mockDslContext.select()
+                           .from(USER_BETS_SUMMARY)
+                           .fetch()
+                           .stream())
+                .thenReturn(Stream.of(record));
+
+        List<UserBetsSummary> result = dataService.getUserBetsSummary();
 
         verify(result);
     }
@@ -58,7 +82,7 @@ class DataServiceTest {
                 "{\"bet_type\":\"Coin Toss\",\"bet_value\":\"Eagles\",\"betters\":[\"jack_doe\",\"jill_doe\"],\"is_locked\":false,\"question\":\"Who wins the coin toss?\",\"is_winner\":false}" +
                 "]";
 
-        Mockito.when(mockSupabaseService.get(Mockito.eq(TABLE_PROP_BETS_SUMMARY), Mockito.anyString())).thenReturn(response);
+        when(mockSupabaseService.get(Mockito.eq(TABLE_PROP_BETS_SUMMARY), Mockito.anyString())).thenReturn(response);
 
         String result = dataService.getPropBetsSummary("")
                                    .stream()
@@ -75,7 +99,7 @@ class DataServiceTest {
                 "{\"bet_value\":\"0,0\",\"betters\":[\"jack_doe\",\"jill_doe\"],\"is_locked\":true}" +
                 "]";
 
-        Mockito.when(mockSupabaseService.get(Mockito.eq(TABLE_SCORE_BETS_SUMMARY), Mockito.anyString())).thenReturn(response);
+        when(mockSupabaseService.get(Mockito.eq(TABLE_SCORE_BETS_SUMMARY), Mockito.anyString())).thenReturn(response);
 
         List<ScoreBetsSummary> resultList = dataService.getScoreBetsSummary("");
 
@@ -90,7 +114,7 @@ class DataServiceTest {
     void getUserBets() throws Exception {
         String response = "[{\"username\":\"john_doe\",\"bet_type\":\"Team 1 Score\",\"bet_value\":\"100\",\"is_locked\":true},{\"username\":\"jane_doe\",\"bet_type\":\"Team 2 Score\",\"bet_value\":\"75\",\"is_locked\":false}]";
 
-        Mockito.when(mockSupabaseService.get(Mockito.eq(TABLE_USER_BETS), Mockito.anyString())).thenReturn(response);
+        when(mockSupabaseService.get(Mockito.eq(TABLE_USER_BETS), Mockito.anyString())).thenReturn(response);
 
         String result = dataService.getUserBets("")
                                    .stream()
@@ -104,7 +128,7 @@ class DataServiceTest {
     void getPropBets() throws Exception {
         String response = "[{\"name\":\"Super Bowl MVP\",\"question\":\"Who will be the Super Bowl MVP?\",\"choices\":[\"Tom Brady\",\"Patrick Mahomes\",\"Aaron Rodgers\",\"Josh Allen\"],\"is_locked\":true}, {\"name\":\"Coin Toss\",\"question\":\"Who wins the coin toss?\",\"choices\":[\"Chiefs\",\"Eagles\"]}]";
 
-        Mockito.when(mockSupabaseService.get(Mockito.eq(TABLE_PROP_BETS), Mockito.anyString())).thenReturn(response);
+        when(mockSupabaseService.get(Mockito.eq(TABLE_PROP_BETS), Mockito.anyString())).thenReturn(response);
 
         String result = dataService.getPropBets("")
                                    .stream()
@@ -119,7 +143,7 @@ class DataServiceTest {
         String username = "john_doe";
         String response = "[{\"username\":\"john_doe\",\"bet_type\":\"Team 1 Score\",\"bet_value\":\"100\",\"is_locked\":true}, {\"username\":\"john_doe\",\"bet_type\":\"Team 2 Score\",\"bet_value\":\"50\",\"is_locked\":true}]";
 
-        Mockito.when(mockSupabaseService.get(Mockito.eq(TABLE_USER_BETS), Mockito.eq("username=eq." + username))).thenReturn(response);
+        when(mockSupabaseService.get(Mockito.eq(TABLE_USER_BETS), Mockito.eq("username=eq." + username))).thenReturn(response);
 
         String result = dataService.findUserBetsByUsername(username)
                                    .stream()
@@ -133,7 +157,7 @@ class DataServiceTest {
     void findResults() throws Exception {
         String response = "[{\"bet_type\":\"Team 1 Score\",\"winning_bet_value\":\"100\"}, {\"bet_type\":\"Coin toss\",\"winning_bet_value\":\"Chiefs\"}]";
 
-        Mockito.when(mockSupabaseService.get(Mockito.eq(TABLE_RESULTS), Mockito.anyString())).thenReturn(response);
+        when(mockSupabaseService.get(Mockito.eq(TABLE_RESULTS), Mockito.anyString())).thenReturn(response);
 
         String result = dataService.findResults()
                                    .stream()
@@ -145,14 +169,14 @@ class DataServiceTest {
 
     @Test
     void isPropBetNameTaken_whenPropBetNameDoesNotExist_returnFalse() throws Exception {
-        Mockito.when(mockSupabaseService.get(Mockito.eq(TABLE_PROP_BETS), Mockito.anyString())).thenReturn("[]");
+        when(mockSupabaseService.get(Mockito.eq(TABLE_PROP_BETS), Mockito.anyString())).thenReturn("[]");
 
         verify(String.valueOf(dataService.isPropBetNameTaken("Super Bowl MVP")));
     }
 
     @Test
     void isPropBetNameTaken_whenPropBetNameExists_returnTrue() throws Exception {
-        Mockito.when(mockSupabaseService.get(Mockito.eq(TABLE_PROP_BETS), Mockito.anyString()))
+        when(mockSupabaseService.get(Mockito.eq(TABLE_PROP_BETS), Mockito.anyString()))
                .thenReturn("[{\"name\":\"Super Bowl MVP\"}]");
 
         verify(String.valueOf(dataService.isPropBetNameTaken("Super Bowl MVP")));
@@ -164,9 +188,9 @@ class DataServiceTest {
         String expectedDeleteQuery = "username=eq." + username + "&or=(is_locked.eq.false,is_locked.is.null)";
         String expectedGetQuery = "betters.cs.%5B%22" + username + "%22%5D&or=(is_locked.eq.false,is_locked.is.null)";
 
-        Mockito.when(mockSupabaseService.delete(Mockito.eq(TABLE_USER_BETS), Mockito.eq(expectedDeleteQuery))).thenReturn(null);
-        Mockito.when(mockSupabaseService.get(Mockito.eq(TABLE_PROP_BETS_SUMMARY), Mockito.eq(expectedGetQuery))).thenReturn("[]");
-        Mockito.when(mockSupabaseService.get(Mockito.eq(TABLE_SCORE_BETS_SUMMARY), Mockito.eq(expectedGetQuery))).thenReturn("[]");
+        when(mockSupabaseService.delete(Mockito.eq(TABLE_USER_BETS), Mockito.eq(expectedDeleteQuery))).thenReturn(null);
+        when(mockSupabaseService.get(Mockito.eq(TABLE_PROP_BETS_SUMMARY), Mockito.eq(expectedGetQuery))).thenReturn("[]");
+        when(mockSupabaseService.get(Mockito.eq(TABLE_SCORE_BETS_SUMMARY), Mockito.eq(expectedGetQuery))).thenReturn("[]");
 
         dataService.deletePreviousBets(username);
 
@@ -183,10 +207,10 @@ class DataServiceTest {
 
         String scoreBetsResponse = "[{\"bet_value\":\"0,1\",\"betters\":[\"john_doe\",\"jane_doe\"],\"is_locked\":false}]";
 
-        Mockito.when(mockSupabaseService.delete(Mockito.eq(TABLE_USER_BETS), Mockito.eq(expectedDeleteQuery))).thenReturn(null);
-        Mockito.when(mockSupabaseService.get(Mockito.eq(TABLE_PROP_BETS_SUMMARY), Mockito.eq(expectedGetQuery))).thenReturn("[]");
-        Mockito.when(mockSupabaseService.get(Mockito.eq(TABLE_SCORE_BETS_SUMMARY), Mockito.eq(expectedGetQuery))).thenReturn(scoreBetsResponse);
-        Mockito.when(mockSupabaseService.patch(Mockito.eq(TABLE_SCORE_BETS_SUMMARY), Mockito.anyString(), Mockito.anyString())).thenReturn(null);
+        when(mockSupabaseService.delete(Mockito.eq(TABLE_USER_BETS), Mockito.eq(expectedDeleteQuery))).thenReturn(null);
+        when(mockSupabaseService.get(Mockito.eq(TABLE_PROP_BETS_SUMMARY), Mockito.eq(expectedGetQuery))).thenReturn("[]");
+        when(mockSupabaseService.get(Mockito.eq(TABLE_SCORE_BETS_SUMMARY), Mockito.eq(expectedGetQuery))).thenReturn(scoreBetsResponse);
+        when(mockSupabaseService.patch(Mockito.eq(TABLE_SCORE_BETS_SUMMARY), Mockito.anyString(), Mockito.anyString())).thenReturn(null);
 
         dataService.deletePreviousBets(username);
 
@@ -207,10 +231,10 @@ class DataServiceTest {
 
         String scoreBetsResponse = "[{\"bet_value\":\"1,2\",\"betters\":[\"john_doe\"],\"is_locked\":false}]";
 
-        Mockito.when(mockSupabaseService.delete(Mockito.eq(TABLE_USER_BETS), Mockito.eq(expectedDeleteQuery))).thenReturn(null);
-        Mockito.when(mockSupabaseService.get(Mockito.eq(TABLE_PROP_BETS_SUMMARY), Mockito.eq(expectedGetQuery))).thenReturn("[]");
-        Mockito.when(mockSupabaseService.get(Mockito.eq(TABLE_SCORE_BETS_SUMMARY), Mockito.eq(expectedGetQuery))).thenReturn(scoreBetsResponse);
-        Mockito.when(mockSupabaseService.delete(Mockito.eq(TABLE_SCORE_BETS_SUMMARY), Mockito.anyString())).thenReturn(null);
+        when(mockSupabaseService.delete(Mockito.eq(TABLE_USER_BETS), Mockito.eq(expectedDeleteQuery))).thenReturn(null);
+        when(mockSupabaseService.get(Mockito.eq(TABLE_PROP_BETS_SUMMARY), Mockito.eq(expectedGetQuery))).thenReturn("[]");
+        when(mockSupabaseService.get(Mockito.eq(TABLE_SCORE_BETS_SUMMARY), Mockito.eq(expectedGetQuery))).thenReturn(scoreBetsResponse);
+        when(mockSupabaseService.delete(Mockito.eq(TABLE_SCORE_BETS_SUMMARY), Mockito.anyString())).thenReturn(null);
 
         dataService.deletePreviousBets(username);
 
@@ -226,7 +250,7 @@ class DataServiceTest {
     void addUserBet() throws Exception {
         UserBet userBet = new UserBet("john_doe", "Team 1 Score", "100", false);
 
-        Mockito.when(mockSupabaseService.post(Mockito.eq(TABLE_USER_BETS), Mockito.anyString())).thenReturn(null);
+        when(mockSupabaseService.post(Mockito.eq(TABLE_USER_BETS), Mockito.anyString())).thenReturn(null);
 
         dataService.addUserBet(userBet);
 
@@ -236,7 +260,7 @@ class DataServiceTest {
 
     @Test
     void createNewPropBet() throws Exception {
-        Mockito.when(mockSupabaseService.post(Mockito.eq(TABLE_PROP_BETS), Mockito.anyString())).thenReturn(null);
+        when(mockSupabaseService.post(Mockito.eq(TABLE_PROP_BETS), Mockito.anyString())).thenReturn(null);
 
         dataService.createNewPropBet("Super Bowl MVP", "Who will be the Super Bowl MVP?",
                                      "Tom Brady, Patrick Mahomes, Aaron Rodgers, Josh Allen");
@@ -253,9 +277,9 @@ class DataServiceTest {
 
         String existingResponse = "[{\"bet_type\":\"Coin Toss\",\"bet_value\":\"Chiefs\",\"betters\":[\"existing_user\",\"another_user\"],\"is_locked\":true,\"question\":\"Who wins the coin toss?\"}]";
 
-        Mockito.when(mockSupabaseService.get(Mockito.eq(TABLE_PROP_BETS_SUMMARY), Mockito.anyString()))
+        when(mockSupabaseService.get(Mockito.eq(TABLE_PROP_BETS_SUMMARY), Mockito.anyString()))
                .thenReturn(existingResponse);
-        Mockito.when(mockSupabaseService.patch(Mockito.eq(TABLE_PROP_BETS_SUMMARY), Mockito.anyString(), Mockito.anyString()))
+        when(mockSupabaseService.patch(Mockito.eq(TABLE_PROP_BETS_SUMMARY), Mockito.anyString(), Mockito.anyString()))
                .thenReturn(null);
 
         dataService.updatePropBetsSummary(betType, betValue, username);
@@ -278,11 +302,11 @@ class DataServiceTest {
         String emptyResponse = "[]";
         String propBetResponse = "[{\"bet_type\":\"New Bet\",\"question\":\"What is the new bet about?\"}]";
 
-        Mockito.when(mockSupabaseService.get(Mockito.eq(TABLE_PROP_BETS_SUMMARY), Mockito.anyString()))
+        when(mockSupabaseService.get(Mockito.eq(TABLE_PROP_BETS_SUMMARY), Mockito.anyString()))
                .thenReturn(emptyResponse);
-        Mockito.when(mockSupabaseService.get(Mockito.eq(TABLE_PROP_BETS), Mockito.anyString()))
+        when(mockSupabaseService.get(Mockito.eq(TABLE_PROP_BETS), Mockito.anyString()))
                .thenReturn(propBetResponse);
-        Mockito.when(mockSupabaseService.post(Mockito.eq(TABLE_PROP_BETS_SUMMARY), Mockito.anyString()))
+        when(mockSupabaseService.post(Mockito.eq(TABLE_PROP_BETS_SUMMARY), Mockito.anyString()))
                .thenReturn(null);
 
         dataService.updatePropBetsSummary(betType, betValue, username);
@@ -301,9 +325,9 @@ class DataServiceTest {
 
         String existingResponse = "[{\"bet_value\":\"1,2\",\"betters\":[\"existing_user\",\"another_user\"],\"is_locked\":true,\"count\":\"0\"}]";
 
-        Mockito.when(mockSupabaseService.get(Mockito.eq(TABLE_SCORE_BETS_SUMMARY), Mockito.anyString()))
+        when(mockSupabaseService.get(Mockito.eq(TABLE_SCORE_BETS_SUMMARY), Mockito.anyString()))
                .thenReturn(existingResponse);
-        Mockito.when(mockSupabaseService.patch(Mockito.eq(TABLE_SCORE_BETS_SUMMARY), Mockito.anyString(), Mockito.anyString()))
+        when(mockSupabaseService.patch(Mockito.eq(TABLE_SCORE_BETS_SUMMARY), Mockito.anyString(), Mockito.anyString()))
                .thenReturn(null);
 
         dataService.updateScoreBetsSummary(betValue, username);
@@ -322,7 +346,7 @@ class DataServiceTest {
         String betValue = "1,2";
         String username = "test_user";
 
-        Mockito.when(mockSupabaseService.get(Mockito.eq(TABLE_SCORE_BETS_SUMMARY), Mockito.anyString()))
+        when(mockSupabaseService.get(Mockito.eq(TABLE_SCORE_BETS_SUMMARY), Mockito.anyString()))
                .thenReturn("[]");
 
         dataService.updateScoreBetsSummary(betValue, username);
@@ -342,11 +366,11 @@ class DataServiceTest {
         String existingUserResponse = "[{\"username\":\"john_doe\",\"number_of_bets_made\":3,\"amount_owing\":15.0,\"number_of_bets_won\":1,\"amount_won\":25.0,\"net_amount\":10.0}]";
         String userBetsResponse = "[{\"username\":\"john_doe\",\"bet_type\":\"Coin Toss\",\"bet_value\":\"Chiefs\"},{\"username\":\"john_doe\",\"bet_type\":\"MVP\",\"bet_value\":\"Mahomes\"}]";
 
-        Mockito.when(mockSupabaseService.get(Mockito.eq(TABLE_USER_BETS_SUMMARY), Mockito.eq("username=eq.john_doe")))
+        when(mockSupabaseService.get(Mockito.eq(TABLE_USER_BETS_SUMMARY), Mockito.eq("username=eq.john_doe")))
                .thenReturn(existingUserResponse);
-        Mockito.when(mockSupabaseService.get(Mockito.eq(TABLE_USER_BETS), Mockito.eq("username=eq.john_doe")))
+        when(mockSupabaseService.get(Mockito.eq(TABLE_USER_BETS), Mockito.eq("username=eq.john_doe")))
                .thenReturn(userBetsResponse);
-        Mockito.when(mockSupabaseService.patch(Mockito.eq(TABLE_USER_BETS_SUMMARY), Mockito.anyString(), Mockito.anyString()))
+        when(mockSupabaseService.patch(Mockito.eq(TABLE_USER_BETS_SUMMARY), Mockito.anyString(), Mockito.anyString()))
                .thenReturn(null);
 
         dataService.updateUserBetsSummary(username, amountPerBet);
@@ -368,11 +392,11 @@ class DataServiceTest {
         String emptyUserResponse = "[]";
         String userBetsResponse = "[{\"username\":\"new_user\",\"bet_type\":\"Coin Toss\",\"bet_value\":\"Chiefs\"},{\"username\":\"new_user\",\"bet_type\":\"MVP\",\"bet_value\":\"Mahomes\"},{\"username\":\"new_user\",\"bet_type\":\"Score\",\"bet_value\":\"1,2\"}]";
 
-        Mockito.when(mockSupabaseService.get(Mockito.eq(TABLE_USER_BETS_SUMMARY), Mockito.eq("username=eq.new_user")))
+        when(mockSupabaseService.get(Mockito.eq(TABLE_USER_BETS_SUMMARY), Mockito.eq("username=eq.new_user")))
                .thenReturn(emptyUserResponse);
-        Mockito.when(mockSupabaseService.get(Mockito.eq(TABLE_USER_BETS), Mockito.eq("username=eq.new_user")))
+        when(mockSupabaseService.get(Mockito.eq(TABLE_USER_BETS), Mockito.eq("username=eq.new_user")))
                .thenReturn(userBetsResponse);
-        Mockito.when(mockSupabaseService.post(Mockito.eq(TABLE_USER_BETS_SUMMARY), Mockito.anyString()))
+        when(mockSupabaseService.post(Mockito.eq(TABLE_USER_BETS_SUMMARY), Mockito.anyString()))
                .thenReturn(null);
 
         dataService.updateUserBetsSummary(username, amountPerBet);
@@ -402,7 +426,7 @@ class DataServiceTest {
         String username = "john_doe";
         List<String> bets = List.of("1,2");
 
-        Mockito.when(mockSupabaseService.get(Mockito.eq(TABLE_SCORE_BETS_SUMMARY), Mockito.anyString()))
+        when(mockSupabaseService.get(Mockito.eq(TABLE_SCORE_BETS_SUMMARY), Mockito.anyString()))
                .thenReturn("[]");
 
         dataService.saveScoreBets(username, bets);
@@ -421,7 +445,7 @@ class DataServiceTest {
         String username = "jane_doe";
         List<String> bets = List.of("0,1", "2,3", "4,5");
 
-        Mockito.when(mockSupabaseService.get(Mockito.eq(TABLE_SCORE_BETS_SUMMARY), Mockito.anyString()))
+        when(mockSupabaseService.get(Mockito.eq(TABLE_SCORE_BETS_SUMMARY), Mockito.anyString()))
                .thenReturn("[]");
 
         dataService.saveScoreBets(username, bets);
@@ -451,9 +475,9 @@ class DataServiceTest {
         String username = "john_doe";
         Map<String, String> bets = Map.of("Coin Toss", "Chiefs");
 
-        Mockito.when(mockSupabaseService.get(Mockito.eq(TABLE_PROP_BETS_SUMMARY), Mockito.anyString()))
+        when(mockSupabaseService.get(Mockito.eq(TABLE_PROP_BETS_SUMMARY), Mockito.anyString()))
                .thenReturn("[]");
-        Mockito.when(mockSupabaseService.get(Mockito.eq(TABLE_PROP_BETS), Mockito.anyString()))
+        when(mockSupabaseService.get(Mockito.eq(TABLE_PROP_BETS), Mockito.anyString()))
                .thenReturn("[{\"bet_type\":\"Coin Toss\",\"question\":\"Who wins the coin toss?\"}]");
 
         dataService.savePropBets(username, bets);
@@ -478,9 +502,9 @@ class DataServiceTest {
             "First Touchdown", "Kelce"
         );
 
-        Mockito.when(mockSupabaseService.get(Mockito.eq(TABLE_PROP_BETS_SUMMARY), Mockito.anyString()))
+        when(mockSupabaseService.get(Mockito.eq(TABLE_PROP_BETS_SUMMARY), Mockito.anyString()))
                .thenReturn("[]");
-        Mockito.when(mockSupabaseService.get(Mockito.eq(TABLE_PROP_BETS), Mockito.anyString()))
+        when(mockSupabaseService.get(Mockito.eq(TABLE_PROP_BETS), Mockito.anyString()))
                .thenReturn("[{\"bet_type\":\"Coin Toss\",\"question\":\"Who wins the coin toss?\"}]")
                .thenReturn("[{\"bet_type\":\"MVP\",\"question\":\"Who will be MVP?\"}]")
                .thenReturn("[{\"bet_type\":\"First Touchdown\",\"question\":\"Who scores first?\"}]");
@@ -502,9 +526,9 @@ class DataServiceTest {
 
         String existingResponse = "[{\"bet_type\":\"Coin Toss\",\"bet_value\":\"Chiefs\",\"betters\":[\"existing_user\"],\"question\":\"Who wins the coin toss?\"}]";
 
-        Mockito.when(mockSupabaseService.get(Mockito.eq(TABLE_PROP_BETS_SUMMARY), Mockito.anyString()))
+        when(mockSupabaseService.get(Mockito.eq(TABLE_PROP_BETS_SUMMARY), Mockito.anyString()))
                .thenReturn(existingResponse);
-        Mockito.when(mockSupabaseService.patch(Mockito.eq(TABLE_PROP_BETS_SUMMARY), Mockito.anyString(), Mockito.anyString()))
+        when(mockSupabaseService.patch(Mockito.eq(TABLE_PROP_BETS_SUMMARY), Mockito.anyString(), Mockito.anyString()))
                .thenReturn(null);
 
         dataService.savePropBets(username, bets);
@@ -531,21 +555,21 @@ class DataServiceTest {
         String user1Summary = "[{\"username\":\"user1\",\"amount_owing\":15.0,\"number_of_propbets_won\":0,\"amount_of_propbets_won\":0.0,\"number_of_scoreboard_bets_won\":1,\"amount_of_scoreboard_bets_won\":10.0}]";
         String user2Summary = "[{\"username\":\"user2\",\"amount_owing\":10.0,\"number_of_propbets_won\":1,\"amount_of_propbets_won\":5.0,\"number_of_scoreboard_bets_won\":0,\"amount_of_scoreboard_bets_won\":0.0}]";
 
-        Mockito.when(mockSupabaseService.post(Mockito.eq(TABLE_RESULTS), Mockito.anyString()))
+        when(mockSupabaseService.post(Mockito.eq(TABLE_RESULTS), Mockito.anyString()))
                .thenReturn(null);
-        Mockito.when(mockSupabaseService.get(Mockito.eq(TABLE_PROP_BETS), Mockito.anyString()))
+        when(mockSupabaseService.get(Mockito.eq(TABLE_PROP_BETS), Mockito.anyString()))
                .thenReturn(propBetResponse);
-        Mockito.when(mockSupabaseService.get(Mockito.eq(TABLE_PROP_BETS_SUMMARY), Mockito.contains("bet_value=eq.Chiefs")))
+        when(mockSupabaseService.get(Mockito.eq(TABLE_PROP_BETS_SUMMARY), Mockito.contains("bet_value=eq.Chiefs")))
                .thenReturn(winningSummaryResponse);
-        Mockito.when(mockSupabaseService.get(Mockito.eq(TABLE_PROP_BETS_SUMMARY), Mockito.contains("bet_value=eq.Eagles")))
+        when(mockSupabaseService.get(Mockito.eq(TABLE_PROP_BETS_SUMMARY), Mockito.contains("bet_value=eq.Eagles")))
                .thenReturn(losingSummaryResponse);
-        Mockito.when(mockSupabaseService.patch(Mockito.eq(TABLE_PROP_BETS_SUMMARY), Mockito.anyString(), Mockito.anyString()))
+        when(mockSupabaseService.patch(Mockito.eq(TABLE_PROP_BETS_SUMMARY), Mockito.anyString(), Mockito.anyString()))
                .thenReturn(null);
-        Mockito.when(mockSupabaseService.get(Mockito.eq(TABLE_USER_BETS_SUMMARY), Mockito.eq("username=eq.user1")))
+        when(mockSupabaseService.get(Mockito.eq(TABLE_USER_BETS_SUMMARY), Mockito.eq("username=eq.user1")))
                .thenReturn(user1Summary);
-        Mockito.when(mockSupabaseService.get(Mockito.eq(TABLE_USER_BETS_SUMMARY), Mockito.eq("username=eq.user2")))
+        when(mockSupabaseService.get(Mockito.eq(TABLE_USER_BETS_SUMMARY), Mockito.eq("username=eq.user2")))
                .thenReturn(user2Summary);
-        Mockito.when(mockSupabaseService.patch(Mockito.eq(TABLE_USER_BETS_SUMMARY), Mockito.anyString(), Mockito.anyString()))
+        when(mockSupabaseService.patch(Mockito.eq(TABLE_USER_BETS_SUMMARY), Mockito.anyString(), Mockito.anyString()))
                .thenReturn(null);
 
         dataService.saveResult(betType, winningBetValue);
@@ -569,15 +593,15 @@ class DataServiceTest {
         String propBetResponse = "[{\"bet_type\":\"MVP\",\"question\":\"Who will be MVP?\",\"choices\":[\"Mahomes\",\"Brady\"]}]";
         String losingSummaryResponse = "[{\"bet_type\":\"MVP\",\"bet_value\":\"Brady\",\"betters\":[\"user1\"],\"question\":\"Who will be MVP?\"}]";
 
-        Mockito.when(mockSupabaseService.post(Mockito.eq(TABLE_RESULTS), Mockito.anyString()))
+        when(mockSupabaseService.post(Mockito.eq(TABLE_RESULTS), Mockito.anyString()))
                .thenReturn(null);
-        Mockito.when(mockSupabaseService.get(Mockito.eq(TABLE_PROP_BETS), Mockito.anyString()))
+        when(mockSupabaseService.get(Mockito.eq(TABLE_PROP_BETS), Mockito.anyString()))
                .thenReturn(propBetResponse);
-        Mockito.when(mockSupabaseService.get(Mockito.eq(TABLE_PROP_BETS_SUMMARY), Mockito.contains("bet_value=eq.Mahomes")))
+        when(mockSupabaseService.get(Mockito.eq(TABLE_PROP_BETS_SUMMARY), Mockito.contains("bet_value=eq.Mahomes")))
                .thenReturn("[]");
-        Mockito.when(mockSupabaseService.get(Mockito.eq(TABLE_PROP_BETS_SUMMARY), Mockito.contains("bet_value=eq.Brady")))
+        when(mockSupabaseService.get(Mockito.eq(TABLE_PROP_BETS_SUMMARY), Mockito.contains("bet_value=eq.Brady")))
                .thenReturn(losingSummaryResponse);
-        Mockito.when(mockSupabaseService.patch(Mockito.eq(TABLE_PROP_BETS_SUMMARY), Mockito.anyString(), Mockito.anyString()))
+        when(mockSupabaseService.patch(Mockito.eq(TABLE_PROP_BETS_SUMMARY), Mockito.anyString(), Mockito.anyString()))
                .thenReturn(null);
 
         dataService.saveResult(betType, winningBetValue);
@@ -601,23 +625,23 @@ class DataServiceTest {
         String winner1Summary = "[{\"username\":\"winner1\",\"amount_owing\":20.0,\"number_of_propbets_won\":0,\"amount_of_propbets_won\":0.0,\"number_of_scoreboard_bets_won\":0,\"amount_of_scoreboard_bets_won\":0.0}]";
         String winner2Summary = "[{\"username\":\"winner2\",\"amount_owing\":15.0,\"number_of_propbets_won\":1,\"amount_of_propbets_won\":10.0,\"number_of_scoreboard_bets_won\":2,\"amount_of_scoreboard_bets_won\":25.0}]";
 
-        Mockito.when(mockSupabaseService.post(Mockito.eq(TABLE_RESULTS), Mockito.anyString()))
+        when(mockSupabaseService.post(Mockito.eq(TABLE_RESULTS), Mockito.anyString()))
                .thenReturn(null);
-        Mockito.when(mockSupabaseService.get(Mockito.eq(TABLE_PROP_BETS), Mockito.anyString()))
+        when(mockSupabaseService.get(Mockito.eq(TABLE_PROP_BETS), Mockito.anyString()))
                .thenReturn(propBetResponse);
-        Mockito.when(mockSupabaseService.get(Mockito.eq(TABLE_PROP_BETS_SUMMARY), Mockito.argThat(query -> query.contains("bet_type=eq.First+Score") && query.contains("bet_value=eq.Touchdown"))))
+        when(mockSupabaseService.get(Mockito.eq(TABLE_PROP_BETS_SUMMARY), Mockito.argThat(query -> query.contains("bet_type=eq.First+Score") && query.contains("bet_value=eq.Touchdown"))))
                .thenReturn(winningSummaryResponse);
-        Mockito.when(mockSupabaseService.get(Mockito.eq(TABLE_PROP_BETS_SUMMARY), Mockito.argThat(query -> query.contains("bet_type=eq.First+Score") && query.contains("bet_value=eq.Field+Goal"))))
+        when(mockSupabaseService.get(Mockito.eq(TABLE_PROP_BETS_SUMMARY), Mockito.argThat(query -> query.contains("bet_type=eq.First+Score") && query.contains("bet_value=eq.Field+Goal"))))
                .thenReturn(losing1SummaryResponse);
-        Mockito.when(mockSupabaseService.get(Mockito.eq(TABLE_PROP_BETS_SUMMARY), Mockito.argThat(query -> query.contains("bet_type=eq.First+Score") && query.contains("bet_value=eq.Safety"))))
+        when(mockSupabaseService.get(Mockito.eq(TABLE_PROP_BETS_SUMMARY), Mockito.argThat(query -> query.contains("bet_type=eq.First+Score") && query.contains("bet_value=eq.Safety"))))
                .thenReturn(losing2SummaryResponse);
-        Mockito.when(mockSupabaseService.patch(Mockito.eq(TABLE_PROP_BETS_SUMMARY), Mockito.anyString(), Mockito.anyString()))
+        when(mockSupabaseService.patch(Mockito.eq(TABLE_PROP_BETS_SUMMARY), Mockito.anyString(), Mockito.anyString()))
                .thenReturn(null);
-        Mockito.when(mockSupabaseService.get(Mockito.eq(TABLE_USER_BETS_SUMMARY), Mockito.eq("username=eq.winner1")))
+        when(mockSupabaseService.get(Mockito.eq(TABLE_USER_BETS_SUMMARY), Mockito.eq("username=eq.winner1")))
                .thenReturn(winner1Summary);
-        Mockito.when(mockSupabaseService.get(Mockito.eq(TABLE_USER_BETS_SUMMARY), Mockito.eq("username=eq.winner2")))
+        when(mockSupabaseService.get(Mockito.eq(TABLE_USER_BETS_SUMMARY), Mockito.eq("username=eq.winner2")))
                .thenReturn(winner2Summary);
-        Mockito.when(mockSupabaseService.patch(Mockito.eq(TABLE_USER_BETS_SUMMARY), Mockito.anyString(), Mockito.anyString()))
+        when(mockSupabaseService.patch(Mockito.eq(TABLE_USER_BETS_SUMMARY), Mockito.anyString(), Mockito.anyString()))
                .thenReturn(null);
 
         dataService.saveResult(betType, winningBetValue);
@@ -643,22 +667,22 @@ class DataServiceTest {
         String johnUserBetsSummaryResponse = "[{\"username\":\"john_doe\",\"amount_owing\":50.0,\"numberOfPropBetsWon\":1,\"amountOfPropBetsWon\":10.0}]";
         String janeUserBetsSummaryResponse = "[{\"username\":\"jane_doe\",\"amount_owing\":40.0,\"numberOfPropBetsWon\":2,\"amountOfPropBetsWon\":15.0}]";
 
-        Mockito.when(mockSupabaseService.get(
+        when(mockSupabaseService.get(
                 Mockito.eq(TABLE_SCORE_BETS_SUMMARY),
                 Mockito.eq("bet_value=eq.1%2C4")
         )).thenReturn(scoreBetsSummaryResponse);
-        Mockito.when(mockSupabaseService.get(Mockito.eq(TABLE_SCOREBOARD_EVENTS_TRACKER), Mockito.eq("")))
+        when(mockSupabaseService.get(Mockito.eq(TABLE_SCOREBOARD_EVENTS_TRACKER), Mockito.eq("")))
                 .thenReturn(scoreboardEventsTrackerResponse);
-        Mockito.when(mockSupabaseService.get(
+        when(mockSupabaseService.get(
                 Mockito.eq(TABLE_SCORE_BETS_SUMMARY),
                 Mockito.eq("count=not.is.null&count=neq.0")
         )).thenReturn(winningScoreEventsResponse);
-        Mockito.when(mockSupabaseService.get(Mockito.eq(TABLE_USER_BETS_SUMMARY), Mockito.eq("username=eq.john_doe")))
+        when(mockSupabaseService.get(Mockito.eq(TABLE_USER_BETS_SUMMARY), Mockito.eq("username=eq.john_doe")))
                 .thenReturn(johnUserBetsSummaryResponse);
-        Mockito.when(mockSupabaseService.get(Mockito.eq(TABLE_USER_BETS_SUMMARY), Mockito.eq("username=eq.jane_doe")))
+        when(mockSupabaseService.get(Mockito.eq(TABLE_USER_BETS_SUMMARY), Mockito.eq("username=eq.jane_doe")))
                 .thenReturn(janeUserBetsSummaryResponse);
-        Mockito.when(mockSupabaseService.post(Mockito.anyString(), Mockito.anyString())).thenReturn(null);
-        Mockito.when(mockSupabaseService.patch(Mockito.anyString(), Mockito.anyString(), Mockito.anyString())).thenReturn(null);
+        when(mockSupabaseService.post(Mockito.anyString(), Mockito.anyString())).thenReturn(null);
+        when(mockSupabaseService.patch(Mockito.anyString(), Mockito.anyString(), Mockito.anyString())).thenReturn(null);
 
         dataService.saveScore(team1Name, team1Score, team2Name, team2Score);
 
@@ -689,11 +713,11 @@ class DataServiceTest {
         String team2Name = "Eagles";
         String team2Score = "21";
 
-        Mockito.when(mockSupabaseService.get(
+        when(mockSupabaseService.get(
                 Mockito.eq(TABLE_SCORE_BETS_SUMMARY),
                 Mockito.eq("bet_value=eq.8%2C1")
         )).thenReturn("[]");
-        Mockito.when(mockSupabaseService.post(Mockito.anyString(), Mockito.anyString())).thenReturn(null);
+        when(mockSupabaseService.post(Mockito.anyString(), Mockito.anyString())).thenReturn(null);
 
         dataService.saveScore(team1Name, team1Score, team2Name, team2Score);
 
@@ -722,22 +746,22 @@ class DataServiceTest {
         String user1BetsSummaryResponse = "[{\"username\":\"user1\",\"amount_owing\":25.0,\"numberOfPropBetsWon\":0,\"amountOfPropBetsWon\":0.0}]";
         String user2BetsSummaryResponse = "[{\"username\":\"user2\",\"amount_owing\":30.0,\"numberOfPropBetsWon\":1,\"amountOfPropBetsWon\":5.0}]";
 
-        Mockito.when(mockSupabaseService.get(
+        when(mockSupabaseService.get(
                 Mockito.eq(TABLE_SCORE_BETS_SUMMARY),
                 Mockito.eq("bet_value=eq.7%2C0")
         )).thenReturn(scoreBetsSummaryResponse);
-        Mockito.when(mockSupabaseService.get(Mockito.eq(TABLE_SCOREBOARD_EVENTS_TRACKER), Mockito.eq("")))
+        when(mockSupabaseService.get(Mockito.eq(TABLE_SCOREBOARD_EVENTS_TRACKER), Mockito.eq("")))
                 .thenReturn("[]");
-        Mockito.when(mockSupabaseService.get(
+        when(mockSupabaseService.get(
                 Mockito.eq(TABLE_SCORE_BETS_SUMMARY),
                 Mockito.eq("count=not.is.null&count=neq.0")
         )).thenReturn(winningScoreEventsResponse);
-        Mockito.when(mockSupabaseService.get(Mockito.eq(TABLE_USER_BETS_SUMMARY), Mockito.eq("username=eq.user1")))
+        when(mockSupabaseService.get(Mockito.eq(TABLE_USER_BETS_SUMMARY), Mockito.eq("username=eq.user1")))
                 .thenReturn(user1BetsSummaryResponse);
-        Mockito.when(mockSupabaseService.get(Mockito.eq(TABLE_USER_BETS_SUMMARY), Mockito.eq("username=eq.user2")))
+        when(mockSupabaseService.get(Mockito.eq(TABLE_USER_BETS_SUMMARY), Mockito.eq("username=eq.user2")))
                 .thenReturn(user2BetsSummaryResponse);
-        Mockito.when(mockSupabaseService.post(Mockito.anyString(), Mockito.anyString())).thenReturn(null);
-        Mockito.when(mockSupabaseService.patch(Mockito.anyString(), Mockito.anyString(), Mockito.anyString())).thenReturn(null);
+        when(mockSupabaseService.post(Mockito.anyString(), Mockito.anyString())).thenReturn(null);
+        when(mockSupabaseService.patch(Mockito.anyString(), Mockito.anyString(), Mockito.anyString())).thenReturn(null);
 
         dataService.saveScore(team1Name, team1Score, team2Name, team2Score);
 
@@ -767,20 +791,20 @@ class DataServiceTest {
         String team2Score = "7";
         String scoreBetsSummaryResponse = "[{\"bet_value\":\"3,7\",\"betters\":[\"test_user\"],\"count\":1}]";
 
-        Mockito.when(mockSupabaseService.get(
+        when(mockSupabaseService.get(
                 Mockito.eq(TABLE_SCORE_BETS_SUMMARY),
                 Mockito.eq("bet_value=eq.3%2C7")
         )).thenReturn(scoreBetsSummaryResponse);
-        Mockito.when(mockSupabaseService.get(Mockito.eq(TABLE_SCOREBOARD_EVENTS_TRACKER), Mockito.eq("")))
+        when(mockSupabaseService.get(Mockito.eq(TABLE_SCOREBOARD_EVENTS_TRACKER), Mockito.eq("")))
                 .thenReturn("[]");
-        Mockito.when(mockSupabaseService.get(
+        when(mockSupabaseService.get(
                 Mockito.eq(TABLE_SCORE_BETS_SUMMARY),
                 Mockito.eq("count=not.is.null&count=neq.0")
         )).thenReturn(scoreBetsSummaryResponse);
-        Mockito.when(mockSupabaseService.get(Mockito.eq(TABLE_USER_BETS_SUMMARY), Mockito.anyString()))
+        when(mockSupabaseService.get(Mockito.eq(TABLE_USER_BETS_SUMMARY), Mockito.anyString()))
                 .thenReturn("[{\"username\":\"test_user\",\"amount_owing\":5.0,\"numberOfPropBetsWon\":0,\"amountOfPropBetsWon\":0.0}]");
-        Mockito.when(mockSupabaseService.post(Mockito.anyString(), Mockito.anyString())).thenReturn(null);
-        Mockito.when(mockSupabaseService.patch(Mockito.anyString(), Mockito.anyString(), Mockito.anyString())).thenReturn(null);
+        when(mockSupabaseService.post(Mockito.anyString(), Mockito.anyString())).thenReturn(null);
+        when(mockSupabaseService.patch(Mockito.anyString(), Mockito.anyString(), Mockito.anyString())).thenReturn(null);
 
         dataService.saveScore(team1Name, team1Score, team2Name, team2Score);
 
@@ -795,8 +819,8 @@ class DataServiceTest {
         String team2Name = "Team2";
         String team2Score = "035";
 
-        Mockito.when(mockSupabaseService.get(Mockito.anyString(), Mockito.anyString())).thenReturn("[]");
-        Mockito.when(mockSupabaseService.post(Mockito.anyString(), Mockito.anyString())).thenReturn(null);
+        when(mockSupabaseService.get(Mockito.anyString(), Mockito.anyString())).thenReturn("[]");
+        when(mockSupabaseService.post(Mockito.anyString(), Mockito.anyString())).thenReturn(null);
 
         dataService.saveScore(team1Name, team1Score, team2Name, team2Score);
 
@@ -814,7 +838,7 @@ class DataServiceTest {
         String team2Name = "Eagles";
         String team2Score = "14";
 
-        Mockito.when(mockSupabaseService.post(Mockito.eq(TABLE_SCORE), Mockito.anyString()))
+        when(mockSupabaseService.post(Mockito.eq(TABLE_SCORE), Mockito.anyString()))
                 .thenThrow(new RuntimeException("Database connection failed"));
 
         try {
@@ -845,19 +869,19 @@ class DataServiceTest {
                 "{\"username\":\"user3\",\"bet_type\":\"Score\",\"bet_value\":\"1,2\"}" +
                 "]";
 
-        Mockito.when(mockSupabaseService.get(Mockito.eq(TABLE_PROP_BETS), Mockito.anyString()))
+        when(mockSupabaseService.get(Mockito.eq(TABLE_PROP_BETS), Mockito.anyString()))
                 .thenReturn(propBetsResponse);
-        Mockito.when(mockSupabaseService.get(Mockito.eq(TABLE_PROP_BETS_SUMMARY), Mockito.anyString()))
+        when(mockSupabaseService.get(Mockito.eq(TABLE_PROP_BETS_SUMMARY), Mockito.anyString()))
                 .thenReturn(propBetsSummaryResponse);
-        Mockito.when(mockSupabaseService.get(Mockito.eq(TABLE_SCORE_BETS_SUMMARY), Mockito.anyString()))
+        when(mockSupabaseService.get(Mockito.eq(TABLE_SCORE_BETS_SUMMARY), Mockito.anyString()))
                 .thenReturn(scoreBetsSummaryResponse);
-        Mockito.when(mockSupabaseService.get(Mockito.eq(TABLE_USER_BETS), Mockito.anyString()))
+        when(mockSupabaseService.get(Mockito.eq(TABLE_USER_BETS), Mockito.anyString()))
                 .thenReturn(userBetsResponse);
-        Mockito.when(mockSupabaseService.get(Mockito.eq(TABLE_SCOREBOARD_EVENTS_TRACKER), Mockito.anyString()))
+        when(mockSupabaseService.get(Mockito.eq(TABLE_SCOREBOARD_EVENTS_TRACKER), Mockito.anyString()))
                 .thenReturn("[]");
-        Mockito.when(mockSupabaseService.patch(Mockito.anyString(), Mockito.anyString(), Mockito.anyString()))
+        when(mockSupabaseService.patch(Mockito.anyString(), Mockito.anyString(), Mockito.anyString()))
                 .thenReturn(null);
-        Mockito.when(mockSupabaseService.post(Mockito.anyString(), Mockito.anyString()))
+        when(mockSupabaseService.post(Mockito.anyString(), Mockito.anyString()))
                 .thenReturn(null);
 
         dataService.lockPropBets();
@@ -913,16 +937,16 @@ class DataServiceTest {
         String propBetsSummaryResponse = "[{\"bet_type\":\"Team A vs Team B\",\"bet_value\":\"Team A\",\"betters\":[\"user1\"]}]";
         String userBetsResponse = "[{\"username\":\"user@test.com\",\"bet_type\":\"Team A vs Team B\",\"bet_value\":\"Team A\"}]";
 
-        Mockito.when(mockSupabaseService.get(Mockito.eq(TABLE_PROP_BETS), Mockito.anyString()))
+        when(mockSupabaseService.get(Mockito.eq(TABLE_PROP_BETS), Mockito.anyString()))
                 .thenReturn(propBetsResponse);
-        Mockito.when(mockSupabaseService.get(Mockito.eq(TABLE_PROP_BETS_SUMMARY), Mockito.anyString()))
+        when(mockSupabaseService.get(Mockito.eq(TABLE_PROP_BETS_SUMMARY), Mockito.anyString()))
                 .thenReturn(propBetsSummaryResponse);
-        Mockito.when(mockSupabaseService.get(Mockito.eq(TABLE_SCORE_BETS_SUMMARY), Mockito.anyString()))
+        when(mockSupabaseService.get(Mockito.eq(TABLE_SCORE_BETS_SUMMARY), Mockito.anyString()))
                 .thenReturn("[]");
-        Mockito.when(mockSupabaseService.get(Mockito.eq(TABLE_USER_BETS), Mockito.anyString()))
+        when(mockSupabaseService.get(Mockito.eq(TABLE_USER_BETS), Mockito.anyString()))
                 .thenReturn(userBetsResponse);
 
-        Mockito.when(mockSupabaseService.patch(Mockito.anyString(), Mockito.anyString(), Mockito.anyString()))
+        when(mockSupabaseService.patch(Mockito.anyString(), Mockito.anyString(), Mockito.anyString()))
                 .thenReturn(null);
 
         dataService.lockPropBets();
@@ -941,7 +965,7 @@ class DataServiceTest {
     @Test
     void getScoreBoardLockStatus_whenRecordExistsWithLockTrue_returnsTrue() throws Exception {
         String response = "[{\"id\":1,\"total_amount_of_bets\":10.0,\"number_of_winning_events\":1,\"is_locked\":true,\"total_amount_won_per_event\":5.0}]";
-        Mockito.when(mockSupabaseService.get(Mockito.eq(TABLE_SCOREBOARD_EVENTS_TRACKER), Mockito.anyString())).thenReturn(response);
+        when(mockSupabaseService.get(Mockito.eq(TABLE_SCOREBOARD_EVENTS_TRACKER), Mockito.anyString())).thenReturn(response);
 
         verify(dataService.getScoreBoardLockStatus());
     }
@@ -949,7 +973,7 @@ class DataServiceTest {
     @Test
     void getScoreBoardLockStatus_whenRecordExistsWithLockFalse_returnsFalse() throws Exception {
         String response = "[{\"id\":1,\"total_amount_of_bets\":10.0,\"number_of_winning_events\":1,\"is_locked\":false,\"total_amount_won_per_event\":5.0}]";
-        Mockito.when(mockSupabaseService.get(Mockito.eq(TABLE_SCOREBOARD_EVENTS_TRACKER), Mockito.anyString())).thenReturn(response);
+        when(mockSupabaseService.get(Mockito.eq(TABLE_SCOREBOARD_EVENTS_TRACKER), Mockito.anyString())).thenReturn(response);
 
         verify(dataService.getScoreBoardLockStatus());
     }
@@ -957,7 +981,7 @@ class DataServiceTest {
     @Test
     void getScoreBoardLockStatus_whenNoRecordExists_returnsFalse() throws Exception {
         String response = "[]";
-        Mockito.when(mockSupabaseService.get(Mockito.eq(TABLE_SCOREBOARD_EVENTS_TRACKER), Mockito.anyString())).thenReturn(response);
+        when(mockSupabaseService.get(Mockito.eq(TABLE_SCOREBOARD_EVENTS_TRACKER), Mockito.anyString())).thenReturn(response);
 
         verify(dataService.getScoreBoardLockStatus());
     }

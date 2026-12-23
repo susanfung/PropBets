@@ -1,6 +1,7 @@
 package com.example.application.data;
 
 import com.example.application.supabase.SupabaseService;
+import org.jooq.DSLContext;
 import org.json.JSONArray;
 import org.json.JSONObject;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -18,6 +19,8 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
+
+import static com.example.application.jooq.Tables.USER_BETS_SUMMARY;
 
 @Service
 public class DataService {
@@ -58,37 +61,28 @@ public class DataService {
     private static final String UNLOCKED_FILTER = "&or=(is_locked.eq.false,is_locked.is.null)";
 
     private final SupabaseService supabaseService;
+    private final DSLContext dslContext;
 
     @Autowired
-    public DataService(SupabaseService supabaseService) {
+    public DataService(SupabaseService supabaseService, DSLContext dslContext) {
         this.supabaseService = supabaseService;
+        this.dslContext = dslContext;
     }
 
     public List<UserBetsSummary> getUserBetsSummary() {
-        List<UserBetsSummary> userBetsSummaries = new ArrayList<>();
-
-        try {
-            JSONArray arr = new JSONArray(supabaseService.get(TABLE_USER_BETS_SUMMARY, ""));
-
-            for (int i = 0; i < arr.length(); i++) {
-                JSONObject obj = arr.getJSONObject(i);
-
-                UserBetsSummary userBetsSummary = new UserBetsSummary(
-                    obj.optString(USERNAME),
-                    obj.optInt(NUMBER_OF_BETS_MADE),
-                    obj.optDouble(AMOUNT_OWING),
-                    obj.optInt(NUMBER_OF_BETS_WON),
-                    obj.optDouble(AMOUNT_WON),
-                    obj.optDouble(NET_AMOUNT)
-                );
-
-                userBetsSummaries.add(userBetsSummary);
-            }
-        } catch (Exception e) {
-            throw new RuntimeException("Failed to fetch user bets summary from Supabase", e);
-        }
-
-        return userBetsSummaries;
+        return dslContext.select()
+                         .from(USER_BETS_SUMMARY)
+                         .fetch()
+                         .stream()
+                         .map(record -> new UserBetsSummary(
+                                 record.get(USER_BETS_SUMMARY.USERNAME),
+                                 record.get(USER_BETS_SUMMARY.NUMBER_OF_BETS_MADE),
+                                 record.get(USER_BETS_SUMMARY.AMOUNT_OWING),
+                                 record.get(USER_BETS_SUMMARY.NUMBER_OF_BETS_WON),
+                                 record.get(USER_BETS_SUMMARY.AMOUNT_WON),
+                                 record.get(USER_BETS_SUMMARY.NET_AMOUNT)
+                         ))
+                         .toList();
     }
 
     public List<PropBetsSummary> getPropBetsSummary(String query) {
