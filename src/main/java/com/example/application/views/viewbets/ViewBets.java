@@ -4,6 +4,7 @@ import com.example.application.data.DataService;
 import com.example.application.data.PropBetsSummary;
 import com.example.application.data.ScoreBetsSummary;
 import com.example.application.data.UserBetsSummary;
+import com.example.application.security.User;
 import com.example.application.security.UserService;
 import com.example.application.views.MainLayout;
 import com.vaadin.flow.component.Text;
@@ -23,7 +24,6 @@ import com.vaadin.flow.dom.ElementFactory;
 import com.vaadin.flow.router.PageTitle;
 import com.vaadin.flow.router.Route;
 import com.vaadin.flow.router.RouteAlias;
-import org.json.JSONObject;
 
 import java.util.List;
 import java.util.Map;
@@ -63,7 +63,7 @@ public class ViewBets extends VerticalLayout {
 
         List<UserBetsSummary> userBetsSummaries = this.dataService.getUserBetsSummary();
         userBetsSummaries.forEach(userBetsSummary -> {
-            JSONObject user = userService.findUserByUsername(userBetsSummary.username());
+            User user = userService.findUserByUsername(userBetsSummary.username());
             HorizontalLayout userLayout = createUserLayout(user, userBetsSummary);
             usersLayout.add(userLayout);
         });
@@ -121,10 +121,10 @@ public class ViewBets extends VerticalLayout {
         groupedSummaries.forEach(this::createPropBetsSummary);
     }
 
-    private static HorizontalLayout createUserLayout(JSONObject user, UserBetsSummary userBetsSummary) {
+    private static HorizontalLayout createUserLayout(User user, UserBetsSummary userBetsSummary) {
         String username = userBetsSummary.username();
-        String name = user.optString("name", null);
-        String image = user.has("image_url") ? user.optString("image_url", null) : null;
+        String name = user.username();
+        String image = user.imageUrl().orElse(null);
 
         HorizontalLayout userLayout = new HorizontalLayout();
 

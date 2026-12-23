@@ -1,28 +1,33 @@
 package com.example.application.security;
 
 import com.example.application.supabase.SupabaseService;
-import org.json.JSONArray;
+import org.jooq.DSLContext;
+import org.jooq.Record;
 import org.json.JSONObject;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
+import java.util.Optional;
+
+import static com.example.application.jooq.tables.UserProfile.USER_PROFILE;
 
 @Service
 public class UserService {
-    public static final String USER_PROFILE_TABLE = "user_profile";
     private static final String PROFILE_IMAGES_BUCKET = "profile-images";
     private final SupabaseService supabaseService;
+    private final DSLContext dslContext;
 
     @Autowired
-    public UserService(SupabaseService supabaseService) {
+    public UserService(SupabaseService supabaseService, DSLContext dslContext) {
         this.supabaseService = supabaseService;
+        this.dslContext = dslContext;
     }
 
     public void saveUser(String username) {
         String jsonBody = String.format("{\"username\":\"%s\",\"role\":\"user\"}", username);
         try {
-            supabaseService.post(USER_PROFILE_TABLE, jsonBody);
+            supabaseService.post("user_profile", jsonBody);
         } catch (Exception e) {
             throw new RuntimeException("Failed to save user to Supabase", e);
         }
@@ -41,9 +46,9 @@ public class UserService {
             }
 
             if (profileImage != null) {
-                JSONObject currentUser = findUserByUsername(username);
-                if (currentUser != null && currentUser.has("image_url")) {
-                    String oldImageUrl = currentUser.optString("image_url");
+                User currentUser = findUserByUsername(username);
+                if (currentUser != null && currentUser.imageUrl().isPresent()) {
+                    String oldImageUrl = currentUser.imageUrl().get();
 
                     if (oldImageUrl != null && !oldImageUrl.isEmpty()) {
                         try {
@@ -68,7 +73,7 @@ public class UserService {
             }
 
             String encodedUsername = URLEncoder.encode(username, StandardCharsets.UTF_8);
-            supabaseService.patch(USER_PROFILE_TABLE, "username=eq." + encodedUsername, update.toString());
+            supabaseService.patch("user_profile", "username=eq." + encodedUsername, update.toString());
         } catch (Exception e) {
             throw new RuntimeException("Failed to update user in Supabase", e);
         }
@@ -96,15 +101,10 @@ public class UserService {
         }
     }
 
-    public JSONObject findUserByUsername(String username) {
-        try {
-            String encodedUsername = URLEncoder.encode(username, StandardCharsets.UTF_8);
-            String response = supabaseService.get(USER_PROFILE_TABLE, "username=ilike." + encodedUsername);
-            JSONArray arr = new JSONArray(response);
-
-            return arr.length() > 0 ? arr.getJSONObject(0) : null;
-        } catch (Exception e) {
-            throw new RuntimeException("Failed to find user by username in Supabase", e);
-        }
+    public User findUserByUsername(String username) {
+        return dslContext.select()
+                         .from(USER_PROFILE)
+                         .where(USER_PROFILE.USERNAME.eq(username.toLowerCase()))
+                         .fetchOneInto(User.class);
     }
 }

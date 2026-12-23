@@ -1,5 +1,6 @@
 package com.example.application.views.profile;
 
+import com.example.application.security.User;
 import com.example.application.security.UserService;
 import com.example.application.views.MainLayout;
 import com.vaadin.flow.component.avatar.Avatar;
@@ -16,7 +17,6 @@ import com.vaadin.flow.server.StreamResource;
 import com.vaadin.flow.server.VaadinSession;
 
 import org.json.JSONException;
-import org.json.JSONObject;
 import org.springframework.beans.factory.annotation.Autowired;
 
 import java.io.ByteArrayInputStream;
@@ -36,16 +36,16 @@ public class Profile extends VerticalLayout {
     @Autowired
     public Profile(UserService userService) {
         username = (String) VaadinSession.getCurrent().getAttribute("username");
-        JSONObject user = userService.findUserByUsername(username);
+        User user = userService.findUserByUsername(username);
         try {
-            name = user.getString("name");
+            name = user.username();
         } catch (JSONException e) {
             name = null;
         }
 
         String imageUrl = null;
-        if (user.has("image_url")) {
-            imageUrl = user.optString("image_url", null);
+        if (user.imageUrl().isPresent()) {
+            imageUrl = user.imageUrl().get();
         }
 
         usernameParagraph = new Paragraph();

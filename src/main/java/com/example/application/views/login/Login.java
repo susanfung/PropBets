@@ -1,5 +1,6 @@
 package com.example.application.views.login;
 
+import com.example.application.security.User;
 import com.example.application.security.UserService;
 import com.vaadin.flow.component.Key;
 import com.vaadin.flow.component.button.Button;
@@ -56,7 +57,7 @@ public class Login extends VerticalLayout implements BeforeEnterObserver {
         if (username.isEmpty()) {
             usernameField.setHelperText("Please enter a username");
         } else {
-            JSONObject user = userService.findUserByUsername(username);
+            User user = userService.findUserByUsername(username);
             if (user == null) {
                 usernameField.setHelperText("User does not exist");
                 return;
@@ -64,8 +65,8 @@ public class Login extends VerticalLayout implements BeforeEnterObserver {
 
             getUI().ifPresent(ui -> {
                 try {
-                    ui.getSession().setAttribute("username", user.getString("username"));
-                    ui.getSession().setAttribute("role", user.getString("role"));
+                    ui.getSession().setAttribute("username", user.username());
+                    ui.getSession().setAttribute("role", user.role());
                 } catch (JSONException e) {
                     throw new RuntimeException("User JSON missing expected fields", e);
                 }
@@ -79,7 +80,7 @@ public class Login extends VerticalLayout implements BeforeEnterObserver {
         if (username.isEmpty()) {
             usernameField.setHelperText("Please enter a username");
         } else {
-            JSONObject user = userService.findUserByUsername(username);
+            User user = userService.findUserByUsername(username);
             if (user != null) {
                 usernameField.setHelperText("User already exists");
                 return;
@@ -87,12 +88,12 @@ public class Login extends VerticalLayout implements BeforeEnterObserver {
 
             userService.saveUser(username);
 
-            JSONObject finalUser = userService.findUserByUsername(username);
+            User finalUser = userService.findUserByUsername(username);
 
             getUI().ifPresent(ui -> {
                 try {
-                    ui.getSession().setAttribute("username", finalUser.getString("username"));
-                    ui.getSession().setAttribute("role", finalUser.getString("role"));
+                    ui.getSession().setAttribute("username", finalUser.username());
+                    ui.getSession().setAttribute("role", finalUser.role());
                 } catch (JSONException e) {
                     throw new RuntimeException("User JSON missing expected fields", e);
                 }
