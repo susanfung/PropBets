@@ -1,6 +1,6 @@
 package com.example.application.data;
 
-import com.example.application.jooq.tables.PropbetsSummary;
+import com.example.application.jooq.tables.ScorebetsSummary;
 import com.example.application.supabase.SupabaseService;
 import org.jooq.Condition;
 import org.jooq.DSLContext;
@@ -25,6 +25,7 @@ import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 import static com.example.application.jooq.Tables.PROPBETS_SUMMARY;
+import static com.example.application.jooq.Tables.SCOREBETS_SUMMARY;
 import static com.example.application.jooq.Tables.USER_BETS_SUMMARY;
 
 @Service
@@ -115,28 +116,27 @@ public class DataService {
                          .toList();
     }
 
-    public List<ScoreBetsSummary> getScoreBetsSummary(String query) {
-        List<ScoreBetsSummary> scoreBoardBetsSummaries = new ArrayList<>();
+    public List<ScoreBetsSummary> getScoreBetsSummary(Boolean lockPropBets) {
+        Condition condition = Boolean.TRUE.equals(lockPropBets)
+                ? SCOREBETS_SUMMARY.IS_LOCKED.eq(false)
+                                             .or(SCOREBETS_SUMMARY.IS_LOCKED.isNull())
+                : DSL.trueCondition();
 
-        try {
-            JSONArray arr = new JSONArray(supabaseService.get(TABLE_SCORE_BETS_SUMMARY, query));
-
-            for (int i = 0; i < arr.length(); i++) {
-                JSONObject obj = arr.getJSONObject(i);
-
-                String betValue = obj.optString(BET_VALUE);
-                Set<String> betters = toStringSet(obj.optJSONArray(BETTERS));
-                Optional<Integer> count = obj.has(COUNT) ? Optional.of(obj.optInt(COUNT)) : Optional.empty();
-                Boolean isLocked = obj.optBoolean(IS_LOCKED, false);
-                ScoreBetsSummary summary = new ScoreBetsSummary(betValue, betters, count, isLocked);
-
-                scoreBoardBetsSummaries.add(summary);
-            }
-        } catch (Exception e) {
-            throw new RuntimeException("Failed to fetch scoreboard bets summary from Supabase", e);
-        }
-
-        return scoreBoardBetsSummaries;
+        return dslContext.select()
+                         .from(SCOREBETS_SUMMARY)
+                         .where(condition)
+                         .fetch()
+                         .stream()
+                         .map(record -> new ScoreBetsSummary(
+                                 record.get(SCOREBETS_SUMMARY.BET_VALUE),
+                                 Optional.ofNullable(record.get(SCOREBETS_SUMMARY.BETTERS))
+                                         .map(Arrays::asList)
+                                         .map(HashSet::new)
+                                         .orElseGet(HashSet::new),
+                                 Optional.ofNullable(record.get(SCOREBETS_SUMMARY.COUNT)),
+                                 Optional.ofNullable(record.get(SCOREBETS_SUMMARY.IS_LOCKED)).orElse(false)
+                         ))
+                         .toList();
     }
 
     public List<UserBet> getUserBets(String query) {
@@ -780,7 +780,7 @@ public class DataService {
         try {
             List<PropBet> propBets = getPropBets(UNLOCKED_FILTER);
             List<PropBetsSummary> propBetsSummary = getPropBetsSummary(true);
-            List<ScoreBetsSummary> scoreBetsSummary = getScoreBetsSummary(UNLOCKED_FILTER);
+            List<ScoreBetsSummary> scoreBetsSummary = getScoreBetsSummary(true);
             List<UserBet> userBets = getUserBets(UNLOCKED_FILTER);
 
             JSONObject updateObj = new JSONObject();

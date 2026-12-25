@@ -1,6 +1,2 @@
-0,1:
-[jane_doe, john_doe]:
-Optional[1]
-0,0:
-[jack_doe, jill_doe]:
-Optional.empty
+Score Bets Summary[0] = ScoreBetsSummary[betValue=0,1, betters=[jane_doe, john_doe], count=Optional[1], isLocked=true]
+Score Bets Summary[1] = ScoreBetsSummary[betValue=0,0, betters=[jack_doe, jill_doe], count=Optional.empty, isLocked=true]

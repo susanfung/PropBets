@@ -107,7 +107,7 @@ public class ViewBets extends VerticalLayout {
         HorizontalLayout columnNamesForScoreBoard = createColumnNamesForScoreBoard();
         add(navigationLayout, scoreBoardTitle, teams, columnNamesForScoreBoard);
 
-        scoreBetsSummary = this.dataService.getScoreBetsSummary("");
+        scoreBetsSummary = this.dataService.getScoreBetsSummary(false);
 
         IntStream.rangeClosed(0, 9).forEach(row -> {
             HorizontalLayout rowsForScoreBoard = createRowsForScoreBoard(row);
