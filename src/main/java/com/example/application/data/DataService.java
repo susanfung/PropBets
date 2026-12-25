@@ -1,6 +1,5 @@
 package com.example.application.data;
 
-import com.example.application.jooq.tables.UserBets;
 import com.example.application.supabase.SupabaseService;
 import org.jooq.Condition;
 import org.jooq.DSLContext;
@@ -24,6 +23,7 @@ import java.util.Set;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
+import static com.example.application.jooq.Tables.PROPBETS;
 import static com.example.application.jooq.Tables.PROPBETS_SUMMARY;
 import static com.example.application.jooq.Tables.SCOREBETS_SUMMARY;
 import static com.example.application.jooq.Tables.USER_BETS;
@@ -160,29 +160,24 @@ public class DataService {
                          .toList();
     }
 
-    public List<PropBet> getPropBets(String query) {
-        List<PropBet> propBets = new ArrayList<>();
+    public List<PropBet> getPropBets(Boolean lockPropBets) {
+        Condition condition = Boolean.TRUE.equals(lockPropBets)
+                ? PROPBETS.IS_LOCKED.eq(false)
+                                    .or(PROPBETS.IS_LOCKED.isNull())
+                : DSL.trueCondition();
 
-        try {
-            JSONArray arr = new JSONArray(supabaseService.get(TABLE_PROP_BETS, query));
-
-            for (int i = 0; i < arr.length(); i++) {
-                JSONObject obj = arr.getJSONObject(i);
-
-                PropBet propBet = new PropBet(
-                    obj.optString(BET_TYPE),
-                    obj.optString(QUESTION),
-                    toStringList(obj.optJSONArray(CHOICES)),
-                    obj.has(IS_LOCKED) ? Optional.of(obj.optBoolean(IS_LOCKED)) : Optional.empty()
-                );
-
-                propBets.add(propBet);
-            }
-        } catch (Exception e) {
-            throw new RuntimeException("Failed to fetch prop bets from Supabase", e);
-        }
-
-        return propBets;
+        return dslContext.select()
+                         .from(PROPBETS)
+                         .where(condition)
+                         .fetch()
+                         .stream()
+                         .map(record -> new PropBet(
+                                 record.get(PROPBETS.BET_TYPE),
+                                 record.get(PROPBETS.QUESTION),
+                                 List.of(record.get(PROPBETS.CHOICES)),
+                                 Optional.ofNullable(record.get(PROPBETS.IS_LOCKED))
+                         ))
+                         .toList();
     }
 
     public List<UserBet> findUserBetsByUsername(String username) {
@@ -774,7 +769,7 @@ public class DataService {
 
     public void lockPropBets() {
         try {
-            List<PropBet> propBets = getPropBets(UNLOCKED_FILTER);
+            List<PropBet> propBets = getPropBets(true);
             List<PropBetsSummary> propBetsSummary = getPropBetsSummary(true);
             List<ScoreBetsSummary> scoreBetsSummary = getScoreBetsSummary(true);
             List<UserBet> userBets = getUserBets(true);
@@ -784,10 +779,10 @@ public class DataService {
 
             propBets.forEach(propBet -> {
                 try {
-                    String query = "bet_type=eq." + URLEncoder.encode(propBet.name(), StandardCharsets.UTF_8);
+                    String query = "bet_type=eq." + URLEncoder.encode(propBet.betType(), StandardCharsets.UTF_8);
                     supabaseService.patch(TABLE_PROP_BETS, query, updateObj.toString());
                 } catch (Exception e) {
-                    throw new RuntimeException("Failed to lock prop bet: " + propBet.name(), e);
+                    throw new RuntimeException("Failed to lock prop bet: " + propBet.betType(), e);
                 }
             });
 

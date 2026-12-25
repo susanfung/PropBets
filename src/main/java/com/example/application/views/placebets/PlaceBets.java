@@ -84,9 +84,9 @@ public class PlaceBets extends VerticalLayout {
         H2 propBetsTitle = new H2("PropBets");
         add(propBetsTitle);
 
-        List<PropBet> propBetList = dataService.getPropBets("");
+        List<PropBet> propBetList = dataService.getPropBets(false);
         propBetList.forEach(propBet -> {
-            RadioButtonGroup<String> bet = createPropBet(propBet.name(), propBet.question(), propBet.choices());
+            RadioButtonGroup<String> bet = createPropBet(propBet.betType(), propBet.question(), propBet.choices());
             bet.setEnabled(!propBet.isLocked().orElse(false));
             bet.addValueChangeListener(e -> {
                 if (bet.isEnabled()) {

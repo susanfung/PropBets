@@ -30,6 +30,7 @@ import static com.example.application.data.DataService.TABLE_SCOREBOARD_EVENTS_T
 import static com.example.application.data.DataService.TABLE_SCORE_BETS_SUMMARY;
 import static com.example.application.data.DataService.TABLE_USER_BETS;
 import static com.example.application.data.DataService.TABLE_USER_BETS_SUMMARY;
+import static com.example.application.jooq.Tables.PROPBETS;
 import static com.example.application.jooq.Tables.PROPBETS_SUMMARY;
 import static com.example.application.jooq.Tables.SCOREBETS_SUMMARY;
 import static com.example.application.jooq.Tables.USER_BETS;
@@ -249,17 +250,48 @@ class DataServiceTest {
     }
 
     @Test
-    void getPropBets() throws Exception {
-        String response = "[{\"name\":\"Super Bowl MVP\",\"question\":\"Who will be the Super Bowl MVP?\",\"choices\":[\"Tom Brady\",\"Patrick Mahomes\",\"Aaron Rodgers\",\"Josh Allen\"],\"is_locked\":true}, {\"name\":\"Coin Toss\",\"question\":\"Who wins the coin toss?\",\"choices\":[\"Chiefs\",\"Eagles\"]}]";
+    void getPropBets() {
+        PropBet propBet1 = new PropBet(
+                "Super Bowl MVP",
+                "Who will be the Super Bowl MVP?",
+                List.of("Tom Brady", "Patrick Mahomes", "Aaron Rodgers", "Josh Allen"),
+                Optional.of(true)
+        );
+        PropBet propBet2 = new PropBet(
+                "Coin Toss",
+                "Who wins the coin toss?",
+                List.of("Chiefs", "Eagles"),
+                Optional.empty()
+        );
 
-        when(mockSupabaseService.get(Mockito.eq(TABLE_PROP_BETS), Mockito.anyString())).thenReturn(response);
+        List<PropBet> expected = List.of(propBet1, propBet2);
 
-        String result = dataService.getPropBets("")
-                                   .stream()
-                                   .map(PropBet::toString)
-                                   .reduce("", (s1, s2) -> s1 + s2 + "\n");
+        DSLContext dsl = DSL.using(SQLDialect.POSTGRES);
+        var records = dsl.newResult(PROPBETS);
 
-        verify(result);
+        for (PropBet bet : expected) {
+            var record = dsl.newRecord(PROPBETS);
+
+            record.set(PROPBETS.BET_TYPE, bet.betType());
+            record.set(PROPBETS.QUESTION, bet.question());
+            record.set(PROPBETS.CHOICES, bet.choices().toArray(new String[0]));
+            record.set(PROPBETS.IS_LOCKED, bet.isLocked().orElse(false));
+
+            records.add(record);
+        }
+
+        var query = mockDslContext.select()
+                                  .from(PROPBETS)
+                                  .where(DSL.trueCondition());
+
+        doReturn(records)
+                .when(query)
+                .fetch();
+
+
+        List<PropBet> result = dataService.getPropBets(false);
+
+        verifyAll("Prop Bets", result);
     }
 
     @Test
@@ -975,16 +1007,6 @@ class DataServiceTest {
 
     @Test
     void lockPropBets_locksAllBetsAndSummaries() throws Exception {
-        String propBetsResponse = "[" +
-                "{\"name\":\"Coin Toss\",\"question\":\"Who wins the coin toss?\",\"choices\":[\"Chiefs\",\"Eagles\"]}," +
-                "{\"name\":\"MVP\",\"question\":\"Who will be MVP?\",\"choices\":[\"Mahomes\",\"Brady\"]}" +
-                "]";
-
-        when(mockSupabaseService.get(
-                Mockito.eq(TABLE_PROP_BETS),
-                Mockito.anyString()
-        )).thenReturn(propBetsResponse);
-
         when(mockSupabaseService.get(
                 Mockito.eq(TABLE_SCOREBOARD_EVENTS_TRACKER),
                 Mockito.anyString()
@@ -1002,28 +1024,46 @@ class DataServiceTest {
         )).thenReturn(null);
 
         DSLContext dsl = DSL.using(SQLDialect.POSTGRES);
+
+        var propBetsRecords = dsl.newResult(PROPBETS);
+
+        var propBet1 = dsl.newRecord(PROPBETS);
+        propBet1.set(PROPBETS.BET_TYPE, "Coin Toss");
+        propBet1.set(PROPBETS.QUESTION, "Who wins the coin toss?");
+        propBet1.set(PROPBETS.CHOICES, new String[]{"Chiefs", "Eagles"});
+        propBet1.set(PROPBETS.IS_LOCKED, false);
+
+        var propBet2 = dsl.newRecord(PROPBETS);
+        propBet2.set(PROPBETS.BET_TYPE, "MVP");
+        propBet2.set(PROPBETS.QUESTION, "Who will be MVP?");
+        propBet2.set(PROPBETS.CHOICES, new String[]{"Mahomes", "Brady"});
+        propBet2.set(PROPBETS.IS_LOCKED, false);
+
+        propBetsRecords.add(propBet1);
+        propBetsRecords.add(propBet2);
+
         var propbetsSummaryRecords = dsl.newResult(PROPBETS_SUMMARY);
 
-        var record1 = dsl.newRecord(PROPBETS_SUMMARY);
-        record1.set(PROPBETS_SUMMARY.BET_TYPE, "Coin Toss");
-        record1.set(PROPBETS_SUMMARY.BET_VALUE, "Chiefs");
-        record1.set(
+        var propbetsSummaryRecord1 = dsl.newRecord(PROPBETS_SUMMARY);
+        propbetsSummaryRecord1.set(PROPBETS_SUMMARY.BET_TYPE, "Coin Toss");
+        propbetsSummaryRecord1.set(PROPBETS_SUMMARY.BET_VALUE, "Chiefs");
+        propbetsSummaryRecord1.set(
                 PROPBETS_SUMMARY.BETTERS,
                 new String[]{"user1", "user2"}
         );
-        record1.set(PROPBETS_SUMMARY.IS_LOCKED, false);
+        propbetsSummaryRecord1.set(PROPBETS_SUMMARY.IS_LOCKED, false);
 
-        var record2 = dsl.newRecord(PROPBETS_SUMMARY);
-        record2.set(PROPBETS_SUMMARY.BET_TYPE, "MVP");
-        record2.set(PROPBETS_SUMMARY.BET_VALUE, "Mahomes");
-        record2.set(
+        var propbetsSummaryRecord2 = dsl.newRecord(PROPBETS_SUMMARY);
+        propbetsSummaryRecord2.set(PROPBETS_SUMMARY.BET_TYPE, "MVP");
+        propbetsSummaryRecord2.set(PROPBETS_SUMMARY.BET_VALUE, "Mahomes");
+        propbetsSummaryRecord2.set(
                 PROPBETS_SUMMARY.BETTERS,
                 new String[]{"user3"}
         );
-        record2.set(PROPBETS_SUMMARY.IS_LOCKED, false);
+        propbetsSummaryRecord2.set(PROPBETS_SUMMARY.IS_LOCKED, false);
 
-        propbetsSummaryRecords.add(record1);
-        propbetsSummaryRecords.add(record2);
+        propbetsSummaryRecords.add(propbetsSummaryRecord1);
+        propbetsSummaryRecords.add(propbetsSummaryRecord2);
 
         var scoreBetsSummaryRecords = dsl.newResult(SCOREBETS_SUMMARY);
 
@@ -1072,6 +1112,10 @@ class DataServiceTest {
         userBetsRecords.add(userBet2);
         userBetsRecords.add(userBet3);
 
+        var queryPropBets = mockDslContext.select()
+                                          .from(PROPBETS)
+                                          .where(Mockito.any(Condition.class));
+
         var queryPropBetsSummary = mockDslContext.select()
                                                  .from(PROPBETS_SUMMARY)
                                                  .where(Mockito.any(Condition.class));
@@ -1083,6 +1127,10 @@ class DataServiceTest {
         var queryUserBets = mockDslContext.select()
                                           .from(USER_BETS)
                                           .where(Mockito.any(Condition.class));
+
+        doReturn(propBetsRecords)
+                .when(queryPropBets)
+                .fetch();
 
         doReturn(propbetsSummaryRecords)
                 .when(queryPropBetsSummary)
@@ -1101,12 +1149,9 @@ class DataServiceTest {
         dataService.lockPropBets();
 
         Mockito.verify(mockSupabaseService, Mockito.times(1))
-               .get(Mockito.eq(TABLE_PROP_BETS), Mockito.anyString());
-
-        Mockito.verify(mockSupabaseService, Mockito.times(1))
                .get(Mockito.eq(TABLE_SCOREBOARD_EVENTS_TRACKER), Mockito.anyString());
 
-        Mockito.verify(mockDslContext, Mockito.times(3)).select();
+        Mockito.verify(mockDslContext, Mockito.times(4)).select();
 
         ArgumentCaptor<String> tableCaptor =
                 ArgumentCaptor.forClass(String.class);
@@ -1157,13 +1202,6 @@ class DataServiceTest {
 
     @Test
     void lockPropBets_withSpecialCharactersInBetNames_encodesQueriesCorrectly() throws Exception {
-        String propBetsResponse = "[{\"name\":\"Team A vs Team B\",\"question\":\"Who wins?\",\"choices\":[\"Team A\",\"Team B\"]}]";
-
-        when(mockSupabaseService.get(
-                Mockito.eq(TABLE_PROP_BETS),
-                Mockito.anyString()
-        )).thenReturn(propBetsResponse);
-
         when(mockSupabaseService.get(
                 Mockito.eq(TABLE_SCOREBOARD_EVENTS_TRACKER),
                 Mockito.anyString()
@@ -1182,28 +1220,38 @@ class DataServiceTest {
 
         DSLContext dsl = DSL.using(SQLDialect.POSTGRES);
 
+        var propBetsRecords = dsl.newResult(PROPBETS);
+
+        var propBet = dsl.newRecord(PROPBETS);
+        propBet.set(PROPBETS.BET_TYPE, "Team A vs Team B");
+        propBet.set(PROPBETS.QUESTION, "Who wins?");
+        propBet.set(PROPBETS.CHOICES, new String[]{"Team A", "Team B"});
+        propBet.set(PROPBETS.IS_LOCKED, false);
+
+        propBetsRecords.add(propBet);
+
         var propbetsSummaryRecords = dsl.newResult(PROPBETS_SUMMARY);
 
-        var record = dsl.newRecord(PROPBETS_SUMMARY);
+        var propbetsSummaryRecord = dsl.newRecord(PROPBETS_SUMMARY);
 
-        record.set(
+        propbetsSummaryRecord.set(
                 PROPBETS_SUMMARY.BET_TYPE,
                 "Team A vs Team B"
         );
-        record.set(
+        propbetsSummaryRecord.set(
                 PROPBETS_SUMMARY.BET_VALUE,
                 "Team A"
         );
-        record.set(
+        propbetsSummaryRecord.set(
                 PROPBETS_SUMMARY.BETTERS,
                 new String[]{"user1"}
         );
-        record.set(
+        propbetsSummaryRecord.set(
                 PROPBETS_SUMMARY.IS_LOCKED,
                 false
         );
 
-        propbetsSummaryRecords.add(record);
+        propbetsSummaryRecords.add(propbetsSummaryRecord);
 
         var scorebetsSummaryRecords = dsl.newResult(SCOREBETS_SUMMARY);
 
@@ -1218,6 +1266,10 @@ class DataServiceTest {
 
         userBetsRecords.add(userBet);
 
+        var queryPropBets = mockDslContext.select()
+                                          .from(PROPBETS)
+                                          .where(Mockito.any(Condition.class));
+
         var queryPropBetsSummary = mockDslContext.select()
                                                  .from(PROPBETS_SUMMARY)
                                                  .where(Mockito.any(Condition.class));
@@ -1229,6 +1281,10 @@ class DataServiceTest {
         var queryUserBets = mockDslContext.select()
                                           .from(USER_BETS)
                                           .where(Mockito.any(Condition.class));
+
+        doReturn(propBetsRecords)
+                .when(queryPropBets)
+                .fetch();
 
         doReturn(propbetsSummaryRecords)
                 .when(queryPropBetsSummary)
@@ -1246,7 +1302,7 @@ class DataServiceTest {
 
         dataService.lockPropBets();
 
-        Mockito.verify(mockDslContext, Mockito.times(3)).select();
+        Mockito.verify(mockDslContext, Mockito.times(4)).select();
 
         ArgumentCaptor<String> queryCaptor =
                 ArgumentCaptor.forClass(String.class);

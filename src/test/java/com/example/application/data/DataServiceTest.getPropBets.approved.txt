@@ -1,2 +1,2 @@
-com.example.application.data.PropBet[name=,question=Who will be the Super Bowl MVP?,choices=[Tom Brady, Patrick Mahomes, Aaron Rodgers, Josh Allen],isLocked=true]
-com.example.application.data.PropBet[name=,question=Who wins the coin toss?,choices=[Chiefs, Eagles],isLocked=false]
+Prop Bets[0] = PropBet[betType=Super Bowl MVP, question=Who will be the Super Bowl MVP?, choices=[Tom Brady, Patrick Mahomes, Aaron Rodgers, Josh Allen], isLocked=Optional[true]]
+Prop Bets[1] = PropBet[betType=Coin Toss, question=Who wins the coin toss?, choices=[Chiefs, Eagles], isLocked=Optional[false]]

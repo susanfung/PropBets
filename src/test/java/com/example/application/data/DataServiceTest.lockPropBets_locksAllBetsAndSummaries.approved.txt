@@ -1,6 +1,6 @@
 PropBets patches:
-Table: propbets, Query: bet_type=eq., Body: {"is_locked":true}
-Table: propbets, Query: bet_type=eq., Body: {"is_locked":true}
+Table: propbets, Query: bet_type=eq.Coin+Toss, Body: {"is_locked":true}
+Table: propbets, Query: bet_type=eq.MVP, Body: {"is_locked":true}
 PropBetsSummary patches:
 Table: propbets_summary, Query: bet_type=eq.Coin+Toss&bet_value=eq.Chiefs, Body: {"is_locked":true}
 Table: propbets_summary, Query: bet_type=eq.MVP&bet_value=eq.Mahomes, Body: {"is_locked":true}
