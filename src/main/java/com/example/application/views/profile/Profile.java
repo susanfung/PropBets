@@ -37,11 +37,7 @@ public class Profile extends VerticalLayout {
     public Profile(UserService userService) {
         username = (String) VaadinSession.getCurrent().getAttribute("username");
         User user = userService.findUserByUsername(username);
-        try {
-            name = user.username();
-        } catch (JSONException e) {
-            name = null;
-        }
+        name = user.name().orElse(null);
 
         String imageUrl = null;
         if (user.imageUrl().isPresent()) {
