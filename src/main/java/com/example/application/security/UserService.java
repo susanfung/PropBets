@@ -104,7 +104,7 @@ public class UserService {
     public User findUserByUsername(String username) {
         return dslContext.select()
                          .from(USER_PROFILE)
-                         .where(USER_PROFILE.USERNAME.eq(username.toLowerCase()))
+                         .where(USER_PROFILE.USERNAME.equalIgnoreCase(username.toLowerCase()))
                          .fetchOneInto(User.class);
     }
 }

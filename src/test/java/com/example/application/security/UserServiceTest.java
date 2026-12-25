@@ -1,10 +1,7 @@
 package com.example.application.security;
 
-import com.example.application.jooq.tables.records.UserProfileRecord;
 import com.example.application.supabase.SupabaseService;
 import org.jooq.DSLContext;
-import org.jooq.Record;
-import org.json.JSONObject;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -17,7 +14,6 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.mockito.junit.jupiter.MockitoSettings;
 import org.mockito.quality.Strictness;
 
-import java.util.Map;
 import java.util.Optional;
 
 import static com.example.application.jooq.tables.UserProfile.USER_PROFILE;
@@ -85,9 +81,9 @@ class UserServiceTest {
     @Test
     void findUserByUsername() {
         String username = "JohnDoe";
-        User expectedUser = new User(username, "user", Optional.of("image_url"));
+        User expectedUser = new User(username, "user", Optional.of("image_url"), Optional.of("John Doe"));
 
-        when(mockDslContext.select().from(USER_PROFILE).where(USER_PROFILE.USERNAME.eq(username.toLowerCase())).fetchOneInto(User.class))
+        when(mockDslContext.select().from(USER_PROFILE).where(USER_PROFILE.USERNAME.equalIgnoreCase(username.toLowerCase())).fetchOneInto(User.class))
                 .thenReturn(expectedUser);
 
         User actualUser = userService.findUserByUsername(username);

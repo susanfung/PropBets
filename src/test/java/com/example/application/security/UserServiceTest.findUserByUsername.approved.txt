@@ -1,1 +1,1 @@
-User[username=JohnDoe, role=user, imageUrl=Optional[image_url]]
+User[username=JohnDoe, role=user, imageUrl=Optional[image_url], name=Optional[John Doe]]
