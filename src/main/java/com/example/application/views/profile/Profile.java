@@ -29,6 +29,7 @@ public class Profile extends VerticalLayout {
     private Paragraph usernameParagraph;
     private String name;
     private TextField nameField;
+    private String imageUrl;
     private byte[] image;
     private Avatar profileImage;
     private Upload upload;
@@ -38,11 +39,7 @@ public class Profile extends VerticalLayout {
         username = (String) VaadinSession.getCurrent().getAttribute("username");
         User user = userService.findUserByUsername(username);
         name = user.name().orElse(null);
-
-        String imageUrl = null;
-        if (user.imageUrl().isPresent()) {
-            imageUrl = user.imageUrl().get();
-        }
+        imageUrl = user.imageUrl().orElse(null);
 
         usernameParagraph = new Paragraph();
         usernameParagraph.getElement().setProperty("innerHTML", "<b>Username:</b> " + username);
