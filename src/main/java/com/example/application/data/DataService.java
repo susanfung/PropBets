@@ -1,6 +1,6 @@
 package com.example.application.data;
 
-import com.example.application.jooq.tables.ScorebetsSummary;
+import com.example.application.jooq.tables.UserBets;
 import com.example.application.supabase.SupabaseService;
 import org.jooq.Condition;
 import org.jooq.DSLContext;
@@ -26,6 +26,7 @@ import java.util.stream.Stream;
 
 import static com.example.application.jooq.Tables.PROPBETS_SUMMARY;
 import static com.example.application.jooq.Tables.SCOREBETS_SUMMARY;
+import static com.example.application.jooq.Tables.USER_BETS;
 import static com.example.application.jooq.Tables.USER_BETS_SUMMARY;
 
 @Service
@@ -139,29 +140,24 @@ public class DataService {
                          .toList();
     }
 
-    public List<UserBet> getUserBets(String query) {
-        List<UserBet> userBets = new ArrayList<>();
+    public List<UserBet> getUserBets(Boolean lockPropBets) {
+        Condition condition = Boolean.TRUE.equals(lockPropBets)
+                ? USER_BETS.IS_LOCKED.eq(false)
+                                     .or(USER_BETS.IS_LOCKED.isNull())
+                : DSL.trueCondition();
 
-        try {
-            JSONArray arr = new JSONArray(supabaseService.get(TABLE_USER_BETS, query));
-
-            for (int i = 0; i < arr.length(); i++) {
-                JSONObject obj = arr.getJSONObject(i);
-
-                UserBet userBet = new UserBet(
-                    obj.optString(USERNAME),
-                    obj.optString(BET_TYPE),
-                    obj.optString(BET_VALUE),
-                    obj.optBoolean(IS_LOCKED, false)
-                );
-
-                userBets.add(userBet);
-            }
-        } catch (Exception e) {
-            throw new RuntimeException("Failed to fetch user bets from Supabase", e);
-        }
-
-        return userBets;
+        return dslContext.select()
+                         .from(USER_BETS)
+                         .where(condition)
+                         .fetch()
+                         .stream()
+                         .map(record -> new UserBet(
+                                 record.get(USER_BETS.USERNAME),
+                                 record.get(USER_BETS.BET_TYPE),
+                                 record.get(USER_BETS.BET_VALUE),
+                                 Optional.ofNullable(record.get(USER_BETS.IS_LOCKED)).orElse(false)
+                         ))
+                         .toList();
     }
 
     public List<PropBet> getPropBets(String query) {
@@ -781,7 +777,7 @@ public class DataService {
             List<PropBet> propBets = getPropBets(UNLOCKED_FILTER);
             List<PropBetsSummary> propBetsSummary = getPropBetsSummary(true);
             List<ScoreBetsSummary> scoreBetsSummary = getScoreBetsSummary(true);
-            List<UserBet> userBets = getUserBets(UNLOCKED_FILTER);
+            List<UserBet> userBets = getUserBets(true);
 
             JSONObject updateObj = new JSONObject();
             updateObj.put(IS_LOCKED, true);
