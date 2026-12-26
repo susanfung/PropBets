@@ -363,16 +363,52 @@ class DataServiceTest {
     }
 
     @Test
-    void isPropBetNameTaken_whenPropBetNameDoesNotExist_returnFalse() throws Exception {
-        when(mockSupabaseService.get(Mockito.eq(TABLE_PROP_BETS), Mockito.anyString())).thenReturn("[]");
+    void isPropBetNameTaken_whenPropBetNameDoesNotExist_returnFalse() {
+        org.jooq.Result<Record> mockResult = Mockito.mock(org.jooq.Result.class);
+
+        when(mockResult.stream()).thenReturn(Stream.empty());
+
+        doReturn(mockResult)
+                .when(mockDslContext.select()
+                                    .from(PROPBETS)
+                                    .where(Mockito.any(Condition.class)))
+                .fetch();
 
         verify(String.valueOf(dataService.isPropBetNameTaken("Super Bowl MVP")));
     }
 
     @Test
     void isPropBetNameTaken_whenPropBetNameExists_returnTrue() throws Exception {
-        when(mockSupabaseService.get(Mockito.eq(TABLE_PROP_BETS), Mockito.anyString()))
-               .thenReturn("[{\"name\":\"Super Bowl MVP\"}]");
+        PropBet propBet = new PropBet(
+                "Super Bowl MVP",
+                "Who will be the Super Bowl MVP?",
+                List.of("Tom Brady", "Patrick Mahomes", "Aaron Rodgers", "Josh Allen"),
+                Optional.of(true)
+        );
+
+        List<PropBet> propBets = List.of(propBet);
+
+        DSLContext dsl = DSL.using(SQLDialect.POSTGRES);
+        var records = dsl.newResult(PROPBETS);
+
+        for (PropBet bet : propBets) {
+            var record = dsl.newRecord(PROPBETS);
+
+            record.set(PROPBETS.BET_TYPE, bet.betType());
+            record.set(PROPBETS.QUESTION, bet.question());
+            record.set(PROPBETS.CHOICES, bet.choices().toArray(new String[0]));
+            record.set(PROPBETS.IS_LOCKED, bet.isLocked().orElse(false));
+
+            records.add(record);
+        }
+
+        var query = mockDslContext.select()
+                                  .from(PROPBETS)
+                                  .where(PROPBETS.BET_TYPE.eq("Super Bowl MVP"));
+
+        doReturn(records)
+                .when(query)
+                .fetch();
 
         verify(String.valueOf(dataService.isPropBetNameTaken("Super Bowl MVP")));
     }

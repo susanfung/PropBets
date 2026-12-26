@@ -212,15 +212,20 @@ public class DataService {
     }
 
     public boolean isPropBetNameTaken(String name) {
-        try {
-            String encodedName = URLEncoder.encode(toCamelCase(name), StandardCharsets.UTF_8);
-            String response = supabaseService.get(TABLE_PROP_BETS, "bet_type=eq." + encodedName);
-            JSONArray arr = new JSONArray(response);
+        List<PropBet> propBetsList = dslContext.select()
+                                           .from(PROPBETS)
+                                           .where(PROPBETS.BET_TYPE.equalIgnoreCase(toCamelCase(name)))
+                                           .fetch()
+                                           .stream()
+                                           .map(record -> new PropBet(
+                                                   record.get(PROPBETS.BET_TYPE),
+                                                   record.get(PROPBETS.QUESTION),
+                                                   List.of(record.get(PROPBETS.CHOICES)),
+                                                   Optional.ofNullable(record.get(PROPBETS.IS_LOCKED))
+                                           ))
+                                           .toList();
 
-            return arr.length() > 0;
-        } catch (Exception e) {
-            throw new RuntimeException("Failed to check prop bet betType in Supabase", e);
-        }
+        return !propBetsList.isEmpty();
     }
 
     public void deletePreviousBets(String username) {
