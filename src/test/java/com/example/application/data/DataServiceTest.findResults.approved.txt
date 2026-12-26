@@ -1,2 +1,2 @@
-com.example.application.data.Result[betType=Team 1 Score,betValue=100]
-com.example.application.data.Result[betType=Coin toss,betValue=Chiefs]
+Results[0] = Result[betType=Team 1 Score, winningBetValue=100]
+Results[1] = Result[betType=Coin toss, winningBetValue=Chiefs]

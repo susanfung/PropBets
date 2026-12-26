@@ -1,6 +1,7 @@
 package com.example.application.data;
 
 import com.example.application.jooq.tables.UserBets;
+import com.example.application.security.User;
 import com.example.application.supabase.SupabaseService;
 import org.jooq.Condition;
 import org.jooq.DSLContext;
@@ -26,9 +27,11 @@ import java.util.stream.Stream;
 
 import static com.example.application.jooq.Tables.PROPBETS;
 import static com.example.application.jooq.Tables.PROPBETS_SUMMARY;
+import static com.example.application.jooq.Tables.RESULTS;
 import static com.example.application.jooq.Tables.SCOREBETS_SUMMARY;
 import static com.example.application.jooq.Tables.USER_BETS;
 import static com.example.application.jooq.Tables.USER_BETS_SUMMARY;
+import static com.example.application.jooq.tables.UserProfile.USER_PROFILE;
 
 @Service
 public class DataService {
@@ -197,26 +200,15 @@ public class DataService {
     }
 
     public List<Result> findResults() {
-        List<Result> results = new ArrayList<>();
-
-        try {
-            JSONArray arr = new JSONArray(supabaseService.get(TABLE_RESULTS, ""));
-
-            for (int i = 0; i < arr.length(); i++) {
-                JSONObject obj = arr.getJSONObject(i);
-
-                Result result = new Result(
-                    obj.optString(BET_TYPE),
-                    obj.optString(WINNING_BET_VALUE)
-                );
-
-                results.add(result);
-            }
-        } catch (Exception e) {
-            throw new RuntimeException("Failed to fetch results from Supabase", e);
-        }
-
-        return results;
+        return dslContext.select()
+                         .from(RESULTS)
+                         .fetch()
+                         .stream()
+                         .map(record -> new Result(
+                                 record.get(RESULTS.BET_TYPE),
+                                 record.get(RESULTS.WINNING_BET_VALUE)
+                         ))
+                         .toList();
     }
 
     public boolean isPropBetNameTaken(String name) {

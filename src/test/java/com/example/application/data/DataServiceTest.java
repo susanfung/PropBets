@@ -32,6 +32,7 @@ import static com.example.application.data.DataService.TABLE_USER_BETS;
 import static com.example.application.data.DataService.TABLE_USER_BETS_SUMMARY;
 import static com.example.application.jooq.Tables.PROPBETS;
 import static com.example.application.jooq.Tables.PROPBETS_SUMMARY;
+import static com.example.application.jooq.Tables.RESULTS;
 import static com.example.application.jooq.Tables.SCOREBETS_SUMMARY;
 import static com.example.application.jooq.Tables.USER_BETS;
 import static com.example.application.jooq.Tables.USER_BETS_SUMMARY;
@@ -331,17 +332,34 @@ class DataServiceTest {
     }
 
     @Test
-    void findResults() throws Exception {
-        String response = "[{\"bet_type\":\"Team 1 Score\",\"winning_bet_value\":\"100\"}, {\"bet_type\":\"Coin toss\",\"winning_bet_value\":\"Chiefs\"}]";
+    void findResults() {
+        Result result1 = new Result("Team 1 Score", "100");
+        Result result2 = new Result("Coin toss", "Chiefs");
 
-        when(mockSupabaseService.get(Mockito.eq(TABLE_RESULTS), Mockito.anyString())).thenReturn(response);
+        List<Result> expectedResults = List.of(result1, result2);
 
-        String result = dataService.findResults()
-                                   .stream()
-                                   .map(Result::toString)
-                                   .reduce("", (s1, s2) -> s1 + s2 + "\n");
+        DSLContext dsl = DSL.using(SQLDialect.POSTGRES);
+        var records = dsl.newResult(RESULTS);
 
-        verify(result);
+        for (Result result : expectedResults) {
+            var record = dsl.newRecord(RESULTS);
+
+            record.set(RESULTS.BET_TYPE, result.betType());
+            record.set(RESULTS.WINNING_BET_VALUE, result.winningBetValue());
+
+            records.add(record);
+        }
+
+        var query = mockDslContext.select()
+                                  .from(RESULTS);
+
+        doReturn(records)
+                .when(query)
+                .fetch();
+
+        List<Result> result = dataService.findResults();
+
+        verifyAll("Results", result);
     }
 
     @Test
