@@ -1,2 +1,2 @@
-UserBet[username=john_doe, betType=Team 1 Score, betValue=100, isLocked=true]
-UserBet[username=john_doe, betType=Team 2 Score, betValue=50, isLocked=true]
+User Bets[0] = UserBet[username=john_doe, betType=Team 1 Score, betValue=100, isLocked=true]
+User Bets[1] = UserBet[username=john_doe, betType=Team 2 Score, betValue=50, isLocked=true]

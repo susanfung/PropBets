@@ -295,18 +295,39 @@ class DataServiceTest {
     }
 
     @Test
-    void findUserBetsByUsername() throws Exception {
+    void findUserBetsByUsername() {
         String username = "john_doe";
-        String response = "[{\"username\":\"john_doe\",\"bet_type\":\"Team 1 Score\",\"bet_value\":\"100\",\"is_locked\":true}, {\"username\":\"john_doe\",\"bet_type\":\"Team 2 Score\",\"bet_value\":\"50\",\"is_locked\":true}]";
+        UserBet userBet1 = new UserBet(username, "Team 1 Score", "100", true);
+        UserBet userBet2 = new UserBet(username, "Team 2 Score", "50", true);
 
-        when(mockSupabaseService.get(Mockito.eq(TABLE_USER_BETS), Mockito.eq("username=eq." + username))).thenReturn(response);
+        List<UserBet> expectedUserBets = List.of(userBet1, userBet2);
 
-        String result = dataService.findUserBetsByUsername(username)
-                                   .stream()
-                                   .map(UserBet::toString)
-                                   .reduce("", (s1, s2) -> s1 + s2 + "\n");
+        DSLContext dsl = DSL.using(SQLDialect.POSTGRES);
+        var records = dsl.newResult(USER_BETS);
 
-        verify(result);
+        for (UserBet bet : expectedUserBets) {
+            var record = dsl.newRecord(USER_BETS);
+
+            record.set(USER_BETS.USERNAME, bet.username());
+            record.set(USER_BETS.BET_TYPE, bet.betType());
+            record.set(USER_BETS.BET_VALUE, bet.betValue());
+            record.set(USER_BETS.IS_LOCKED, bet.isLocked());
+
+            records.add(record);
+        }
+
+        var query = mockDslContext.select()
+                                  .from(USER_BETS)
+                                  .where(USER_BETS.USERNAME.eq(username));
+
+        doReturn(records)
+                .when(query)
+                .fetch();
+
+
+        List<UserBet> result = dataService.findUserBetsByUsername(username);
+
+        verifyAll("User Bets", result);
     }
 
     @Test
@@ -520,12 +541,35 @@ class DataServiceTest {
         Integer amountPerBet = 5;
 
         String existingUserResponse = "[{\"username\":\"john_doe\",\"number_of_bets_made\":3,\"amount_owing\":15.0,\"number_of_bets_won\":1,\"amount_won\":25.0,\"net_amount\":10.0}]";
-        String userBetsResponse = "[{\"username\":\"john_doe\",\"bet_type\":\"Coin Toss\",\"bet_value\":\"Chiefs\"},{\"username\":\"john_doe\",\"bet_type\":\"MVP\",\"bet_value\":\"Mahomes\"}]";
+        UserBet userBetsResponse1 = new UserBet(username, "Coin Toss", "Chiefs", true);
+        UserBet userBetsResponse2 = new UserBet(username, "MVP", "Mahomes", true);
+
+        List<UserBet> userBetsResponse = List.of(userBetsResponse1, userBetsResponse2);
+
+        DSLContext dsl = DSL.using(SQLDialect.POSTGRES);
+        var records = dsl.newResult(USER_BETS);
+
+        for (UserBet userBet : userBetsResponse) {
+            var record = dsl.newRecord(USER_BETS);
+
+            record.set(USER_BETS.USERNAME, userBet.username());
+            record.set(USER_BETS.BET_TYPE, userBet.betType());
+            record.set(USER_BETS.BET_VALUE, userBet.betValue());
+            record.set(USER_BETS.IS_LOCKED, userBet.isLocked());
+
+            records.add(record);
+        }
+
+        var query = mockDslContext.select()
+                              .from(USER_BETS)
+                              .where(USER_BETS.USERNAME.eq(username));
+
+        doReturn(records)
+                .when(query)
+                .fetch();
 
         when(mockSupabaseService.get(Mockito.eq(TABLE_USER_BETS_SUMMARY), Mockito.eq("username=eq.john_doe")))
                .thenReturn(existingUserResponse);
-        when(mockSupabaseService.get(Mockito.eq(TABLE_USER_BETS), Mockito.eq("username=eq.john_doe")))
-               .thenReturn(userBetsResponse);
         when(mockSupabaseService.patch(Mockito.eq(TABLE_USER_BETS_SUMMARY), Mockito.anyString(), Mockito.anyString()))
                .thenReturn(null);
 
@@ -546,12 +590,36 @@ class DataServiceTest {
         Integer amountPerBet = 5;
 
         String emptyUserResponse = "[]";
-        String userBetsResponse = "[{\"username\":\"new_user\",\"bet_type\":\"Coin Toss\",\"bet_value\":\"Chiefs\"},{\"username\":\"new_user\",\"bet_type\":\"MVP\",\"bet_value\":\"Mahomes\"},{\"username\":\"new_user\",\"bet_type\":\"Score\",\"bet_value\":\"1,2\"}]";
+        UserBet userBetsResponse1 = new UserBet(username, "Coin Toss", "Chiefs", true);
+        UserBet userBetsResponse2 = new UserBet(username, "MVP", "Mahomes", true);
+        UserBet userBetsResponse3 = new UserBet(username, "Score", "1,2", true);
+
+        List<UserBet> userBetsResponseList = List.of(userBetsResponse1, userBetsResponse2, userBetsResponse3);
+
+        DSLContext dsl = DSL.using(SQLDialect.POSTGRES);
+        var records = dsl.newResult(USER_BETS);
+
+        for (UserBet userBet : userBetsResponseList) {
+            var record = dsl.newRecord(USER_BETS);
+
+            record.set(USER_BETS.USERNAME, userBet.username());
+            record.set(USER_BETS.BET_TYPE, userBet.betType());
+            record.set(USER_BETS.BET_VALUE, userBet.betValue());
+            record.set(USER_BETS.IS_LOCKED, userBet.isLocked());
+
+            records.add(record);
+        }
+
+        var query = mockDslContext.select()
+                              .from(USER_BETS)
+                              .where(USER_BETS.USERNAME.eq(username));
+
+        doReturn(records)
+                .when(query)
+                .fetch();
 
         when(mockSupabaseService.get(Mockito.eq(TABLE_USER_BETS_SUMMARY), Mockito.eq("username=eq.new_user")))
                .thenReturn(emptyUserResponse);
-        when(mockSupabaseService.get(Mockito.eq(TABLE_USER_BETS), Mockito.eq("username=eq.new_user")))
-               .thenReturn(userBetsResponse);
         when(mockSupabaseService.post(Mockito.eq(TABLE_USER_BETS_SUMMARY), Mockito.anyString()))
                .thenReturn(null);
 

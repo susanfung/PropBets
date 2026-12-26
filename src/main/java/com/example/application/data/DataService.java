@@ -1,5 +1,6 @@
 package com.example.application.data;
 
+import com.example.application.jooq.tables.UserBets;
 import com.example.application.supabase.SupabaseService;
 import org.jooq.Condition;
 import org.jooq.DSLContext;
@@ -181,29 +182,18 @@ public class DataService {
     }
 
     public List<UserBet> findUserBetsByUsername(String username) {
-        List<UserBet> userBets = new ArrayList<>();
-
-        try {
-            String encodedUsername = URLEncoder.encode(username, StandardCharsets.UTF_8);
-            JSONArray arr = new JSONArray(supabaseService.get(TABLE_USER_BETS, "username=eq." + encodedUsername));
-
-            for (int i = 0; i < arr.length(); i++) {
-                JSONObject obj = arr.getJSONObject(i);
-
-                UserBet userBet = new UserBet(
-                    obj.optString(USERNAME),
-                    obj.optString(BET_TYPE),
-                    obj.optString(BET_VALUE),
-                    obj.optBoolean(IS_LOCKED, false)
-                );
-
-                userBets.add(userBet);
-            }
-        } catch (Exception e) {
-            throw new RuntimeException("Failed to fetch user bets by username from Supabase", e);
-        }
-
-        return userBets;
+        return dslContext.select()
+                         .from(USER_BETS)
+                         .where(USER_BETS.USERNAME.eq(username))
+                         .fetch()
+                         .stream()
+                         .map(record -> new UserBet(
+                                 record.get(USER_BETS.USERNAME),
+                                 record.get(USER_BETS.BET_TYPE),
+                                 record.get(USER_BETS.BET_VALUE),
+                                 Optional.ofNullable(record.get(USER_BETS.IS_LOCKED)).orElse(false)
+                         ))
+                         .toList();
     }
 
     public List<Result> findResults() {
