@@ -66,7 +66,7 @@ class UserServiceTest {
         when(mockSupabaseService.patch(eq("user_profile"), any(), any())).thenReturn(
                 "{\"username\":\"john_doe\",\"name\":\"John Doe\"}");
 
-        userService.updateUser(username, name, profileImage);
+        userService.updateUser(username, name, profileImage, null);
 
         ArgumentCaptor<String> tableCaptor = ArgumentCaptor.forClass(String.class);
         ArgumentCaptor<String> queryCaptor = ArgumentCaptor.forClass(String.class);

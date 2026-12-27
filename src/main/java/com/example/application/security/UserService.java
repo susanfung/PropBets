@@ -29,10 +29,6 @@ public class UserService {
                   .execute();
     }
 
-    public void updateUser(String username, String name, byte[] profileImage) {
-        updateUser(username, name, profileImage, null);
-    }
-
     public void updateUser(String username, String name, byte[] profileImage, String contentType) {
         try {
             JSONObject update = new JSONObject();

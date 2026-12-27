@@ -10,17 +10,16 @@ import com.vaadin.flow.component.notification.Notification;
 import com.vaadin.flow.component.orderedlayout.VerticalLayout;
 import com.vaadin.flow.component.textfield.TextField;
 import com.vaadin.flow.component.upload.Upload;
-import com.vaadin.flow.component.upload.receivers.MemoryBuffer;
+import com.vaadin.flow.data.value.ValueChangeMode;
 import com.vaadin.flow.router.PageTitle;
 import com.vaadin.flow.router.Route;
-import com.vaadin.flow.server.StreamResource;
 import com.vaadin.flow.server.VaadinSession;
-
-import org.json.JSONException;
+import com.vaadin.flow.server.streams.DownloadHandler;
+import com.vaadin.flow.server.streams.DownloadResponse;
+import com.vaadin.flow.server.streams.UploadHandler;
 import org.springframework.beans.factory.annotation.Autowired;
 
 import java.io.ByteArrayInputStream;
-import java.io.IOException;
 
 @PageTitle("Profile")
 @Route(value = "profile", layout = MainLayout.class)
@@ -32,7 +31,9 @@ public class Profile extends VerticalLayout {
     private String imageUrl;
     private byte[] image;
     private Avatar profileImage;
+    private Button saveButton;
     private Upload upload;
+    private String contentType;
 
     @Autowired
     public Profile(UserService userService) {
@@ -40,6 +41,9 @@ public class Profile extends VerticalLayout {
         User user = userService.findUserByUsername(username);
         name = user.name().orElse(null);
         imageUrl = user.imageUrl().orElse(null);
+
+        saveButton = new Button("Save");
+        saveButton.setEnabled(false);
 
         usernameParagraph = new Paragraph();
         usernameParagraph.getElement().setProperty("innerHTML", "<b>Username:</b> " + username);
@@ -51,6 +55,9 @@ public class Profile extends VerticalLayout {
             nameField.setValue(name);
         }
 
+        nameField.setValueChangeMode(ValueChangeMode.EAGER);
+        nameField.addValueChangeListener(event -> updateSaveButton());
+
         profileImage = new Avatar();
         profileImage.setHeight("256px");
         profileImage.setWidth("256px");
@@ -59,26 +66,62 @@ public class Profile extends VerticalLayout {
             profileImage.setImage(imageUrl);
         }
 
-        MemoryBuffer buffer = new MemoryBuffer();
-        upload = new Upload(buffer);
-        upload.addSucceededListener(event -> {
+        upload = new Upload(UploadHandler.inMemory((metadata, data) -> {
+            profileImage.setImageHandler(
+                    DownloadHandler.fromInputStream(event ->
+                                                            new DownloadResponse(
+                                                                    new ByteArrayInputStream(data),
+                                                                    "profile-image",
+                                                                    metadata.contentType(),
+                                                                    data.length
+                                                            )
+                    ).inline()
+            );
+
+            image = data;
+            contentType = metadata.contentType();
+
+            updateSaveButton();
+        }));
+
+        upload.setMaxFiles(1);
+        upload.setMaxFileSize(5 * 1024 * 1024);
+
+        upload.setAcceptedFileTypes(
+                "image/jpeg",
+                "image/png",
+                "image/gif",
+                "image/webp",
+                "image/heic"
+        );
+
+        saveButton.addClickListener(e -> {
             try {
-                final byte[] uploadedImage = buffer.getInputStream().readAllBytes();
-                StreamResource resource = new StreamResource("profile-image", () -> new ByteArrayInputStream(uploadedImage));
-                profileImage.setImageResource(resource);
-                image = uploadedImage;
-            } catch (IOException e) {
-                Notification.show("Failed to upload file: " + e.getMessage());
+                userService.updateUser(username, nameField.getValue(), image, contentType);
+
+                name = nameField.getValue();
+                image = null;
+                contentType = null;
+
+                updateSaveButton();
+
+                Notification.show("Profile updated successfully");
+
+            } catch (Exception ex) {
+                Notification.show("Failed to update profile: " + ex.getMessage());
             }
         });
 
-        Button saveButton = new Button("Save");
-        saveButton.addClickListener(e -> {
-            userService.updateUser(username, nameField.getValue(), image);
-
-            Notification.show("Profile updated successfully");
-        });
-
         add(usernameParagraph, nameField, profileImage, upload, saveButton);
+    }
+
+    private void updateSaveButton() {
+        boolean nameChanged = !nameField.getValue().equals(
+                name != null ? name : ""
+        );
+
+        boolean imageChanged = image != null;
+
+        saveButton.setEnabled(nameChanged || imageChanged);
     }
 }
