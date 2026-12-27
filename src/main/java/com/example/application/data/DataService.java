@@ -5,6 +5,8 @@ import com.example.application.security.User;
 import com.example.application.supabase.SupabaseService;
 import org.jooq.Condition;
 import org.jooq.DSLContext;
+import org.jooq.Field;
+import org.jooq.UpdatableRecord;
 import org.jooq.impl.DSL;
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -22,6 +24,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.TreeSet;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
@@ -229,66 +232,78 @@ public class DataService {
     }
 
     public void deletePreviousBets(String username) {
-        try {
-            String deleteUserBetsQuery = buildUnlockedUsernameQuery(username);
-            supabaseService.delete(TABLE_USER_BETS, deleteUserBetsQuery);
-
-            String bettersQuery = buildUnlockedBettersQuery(username);
-            processPropBetsSummaryDeletion(username, bettersQuery);
-            processScoreBetsSummaryDeletion(username, bettersQuery);
-        } catch (Exception e) {
-            throw new RuntimeException("Failed to delete previous bets in Supabase", e);
-        }
+        dslContext.transaction(configuration ->
+                                       deletePreviousBets(DSL.using(configuration), username)
+        );
     }
 
-    private String buildUnlockedUsernameQuery(String username) {
-        return "username=eq." + URLEncoder.encode(username, StandardCharsets.UTF_8) + UNLOCKED_FILTER;
+    void deletePreviousBets(DSLContext ctx, String username) {
+        ctx.deleteFrom(USER_BETS)
+           .where(USER_BETS.USERNAME.eq(username))
+           .and(USER_BETS.IS_LOCKED.eq(false)
+                                   .or(USER_BETS.IS_LOCKED.isNull()))
+           .execute();
+
+        processPropBetsSummaryDeletion(ctx, username);
+        processScoreBetsSummaryDeletion(ctx, username);
     }
 
-    private String buildUnlockedBettersQuery(String username) {
-        String bettersJsonFilter = "[\"" + username + "\"]";
-        return "betters.cs." + URLEncoder.encode(bettersJsonFilter, StandardCharsets.UTF_8) + UNLOCKED_FILTER;
+    private void processPropBetsSummaryDeletion(
+            DSLContext ctx,
+            String username) {
+
+        ctx.selectFrom(PROPBETS_SUMMARY)
+           .where(PROPBETS_SUMMARY.IS_LOCKED.eq(false)
+                                            .or(PROPBETS_SUMMARY.IS_LOCKED.isNull()))
+           .and(DSL.condition(
+                   "{0} @> ARRAY[{1}]::text[]",
+                   PROPBETS_SUMMARY.BETTERS,
+                   DSL.val(username)
+           ))
+           .fetch()
+           .forEach(summary ->
+                            removeUsernameFromBetters(
+                                    summary,
+                                    PROPBETS_SUMMARY.BETTERS,
+                                    username
+                            )
+           );
     }
 
-    private void removeUsernameFromBetters(String tableName, String updateQuery, JSONObject betSummary, String username) throws Exception {
-        Set<String> betters = toStringSet(betSummary.optJSONArray(BETTERS));
-        betters.remove(username);
+    private void processScoreBetsSummaryDeletion(
+            DSLContext ctx,
+            String username) {
 
-        if (betters.isEmpty()) {
-            supabaseService.delete(tableName, updateQuery);
+        ctx.selectFrom(SCOREBETS_SUMMARY)
+           .where(SCOREBETS_SUMMARY.IS_LOCKED.eq(false).or(SCOREBETS_SUMMARY.IS_LOCKED.isNull()))
+           .and(DSL.condition(
+                   "{0} @> ARRAY[{1}]::text[]",
+                   SCOREBETS_SUMMARY.BETTERS,
+                   DSL.val(username)
+           ))
+           .fetch()
+           .forEach(summary ->
+                            removeUsernameFromBetters(
+                                    summary,
+                                    SCOREBETS_SUMMARY.BETTERS,
+                                    username
+                            )
+           );
+    }
+
+    private <R extends UpdatableRecord<R>> void removeUsernameFromBetters(
+            R summary,
+            Field<String[]> bettersField,
+            String username) {
+        Set<String> updatedBetters = new TreeSet<>(Arrays.asList(summary.get(bettersField)));
+
+        updatedBetters.remove(username);
+
+        if (updatedBetters.isEmpty()) {
+            summary.delete();
         } else {
-            JSONObject updateObj = new JSONObject();
-            updateObj.put(BETTERS, new JSONArray(betters.stream().sorted().collect(Collectors.toList())));
-            supabaseService.patch(tableName, updateQuery, updateObj.toString());
-        }
-    }
-
-    private void processPropBetsSummaryDeletion(String username, String bettersQuery) throws Exception {
-        JSONArray propBetsSummaries = new JSONArray(supabaseService.get(TABLE_PROP_BETS_SUMMARY, bettersQuery));
-
-        for (int i = 0; i < propBetsSummaries.length(); i++) {
-            JSONObject propBetSummary = propBetsSummaries.getJSONObject(i);
-            String betType = propBetSummary.optString(BET_TYPE);
-            String betValue = propBetSummary.optString(BET_VALUE);
-
-            String updateQuery = "bet_type=eq." + URLEncoder.encode(betType, StandardCharsets.UTF_8) +
-                               "&bet_value=eq." + URLEncoder.encode(betValue, StandardCharsets.UTF_8) +
-                               UNLOCKED_FILTER;
-
-            removeUsernameFromBetters(TABLE_PROP_BETS_SUMMARY, updateQuery, propBetSummary, username);
-        }
-    }
-
-    private void processScoreBetsSummaryDeletion(String username, String bettersQuery) throws Exception {
-        JSONArray scoreBetsSummaries = new JSONArray(supabaseService.get(TABLE_SCORE_BETS_SUMMARY, bettersQuery));
-
-        for (int i = 0; i < scoreBetsSummaries.length(); i++) {
-            JSONObject scoreBetSummary = scoreBetsSummaries.getJSONObject(i);
-            String betValue = scoreBetSummary.optString(BET_VALUE);
-
-            String updateQuery = "bet_value=eq." + URLEncoder.encode(betValue, StandardCharsets.UTF_8) + UNLOCKED_FILTER;
-
-            removeUsernameFromBetters(TABLE_SCORE_BETS_SUMMARY, updateQuery, scoreBetSummary, username);
+            summary.set(bettersField, updatedBetters.toArray(String[]::new));
+            summary.update();
         }
     }
 

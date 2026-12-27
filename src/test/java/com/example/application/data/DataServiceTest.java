@@ -1,5 +1,6 @@
 package com.example.application.data;
 
+import com.example.application.jooq.tables.records.ScorebetsSummaryRecord;
 import com.example.application.supabase.SupabaseService;
 import org.jooq.Condition;
 import org.jooq.DSLContext;
@@ -15,6 +16,7 @@ import org.mockito.Mockito;
 import org.mockito.MockitoAnnotations;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -41,6 +43,7 @@ import static org.approvaltests.Approvals.verifyAll;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
+import static org.mockito.Mockito.never;
 
 class DataServiceTest {
     @Mock
@@ -378,7 +381,7 @@ class DataServiceTest {
     }
 
     @Test
-    void isPropBetNameTaken_whenPropBetNameExists_returnTrue() throws Exception {
+    void isPropBetNameTaken_whenPropBetNameExists_returnTrue() {
         PropBet propBet = new PropBet(
                 "Super Bowl MVP",
                 "Who will be the Super Bowl MVP?",
@@ -414,67 +417,163 @@ class DataServiceTest {
     }
 
     @Test
-    void deletePreviousBets() throws Exception {
+    void deletePreviousBets() {
         String username = "john_doe";
-        String expectedDeleteQuery = "username=eq." + username + "&or=(is_locked.eq.false,is_locked.is.null)";
-        String expectedGetQuery = "betters.cs.%5B%22" + username + "%22%5D&or=(is_locked.eq.false,is_locked.is.null)";
 
-        when(mockSupabaseService.delete(Mockito.eq(TABLE_USER_BETS), Mockito.eq(expectedDeleteQuery))).thenReturn(null);
-        when(mockSupabaseService.get(Mockito.eq(TABLE_PROP_BETS_SUMMARY), Mockito.eq(expectedGetQuery))).thenReturn("[]");
-        when(mockSupabaseService.get(Mockito.eq(TABLE_SCORE_BETS_SUMMARY), Mockito.eq(expectedGetQuery))).thenReturn("[]");
+        DSLContext dsl = DSL.using(SQLDialect.POSTGRES);
 
-        dataService.deletePreviousBets(username);
+        var propRecords = dsl.newResult(PROPBETS_SUMMARY);
+        var scoreRecords = dsl.newResult(SCOREBETS_SUMMARY);
 
-        Mockito.verify(mockSupabaseService, Mockito.times(1)).delete(Mockito.eq(TABLE_USER_BETS), Mockito.eq(expectedDeleteQuery));
-        Mockito.verify(mockSupabaseService, Mockito.times(1)).get(Mockito.eq(TABLE_PROP_BETS_SUMMARY), Mockito.eq(expectedGetQuery));
-        Mockito.verify(mockSupabaseService, Mockito.times(1)).get(Mockito.eq(TABLE_SCORE_BETS_SUMMARY), Mockito.eq(expectedGetQuery));
+        var deleteQuery = mockDslContext.deleteFrom(USER_BETS)
+                                        .where(USER_BETS.USERNAME.eq(username))
+                                        .and(USER_BETS.IS_LOCKED.eq(false)
+                                                                .or(USER_BETS.IS_LOCKED.isNull()));
+
+        var propQuery = mockDslContext.selectFrom(PROPBETS_SUMMARY)
+                                      .where(PROPBETS_SUMMARY.IS_LOCKED.eq(false)
+                                                                       .or(PROPBETS_SUMMARY.IS_LOCKED.isNull()))
+                                      .and(DSL.condition(
+                                              "{0} @> ARRAY[{1}]::text[]",
+                                              PROPBETS_SUMMARY.BETTERS,
+                                              DSL.val(username)
+                                      ));
+
+        var scoreQuery = mockDslContext.selectFrom(SCOREBETS_SUMMARY)
+                                       .where(SCOREBETS_SUMMARY.IS_LOCKED.eq(false)
+                                                                         .or(SCOREBETS_SUMMARY.IS_LOCKED.isNull()))
+                                       .and(DSL.condition(
+                                               "{0} @> ARRAY[{1}]::text[]",
+                                               SCOREBETS_SUMMARY.BETTERS,
+                                               DSL.val(username)
+                                       ));
+
+        doReturn(1)
+                .when(deleteQuery)
+                .execute();
+
+        doReturn(propRecords)
+                .when(propQuery)
+                .fetch();
+
+        doReturn(scoreRecords)
+                .when(scoreQuery)
+                .fetch();
+
+        dataService.deletePreviousBets(mockDslContext, username);
+
+        Mockito.verify(deleteQuery).execute();
+        Mockito.verify(propQuery).fetch();
+        Mockito.verify(scoreQuery).fetch();
     }
 
     @Test
-    void deletePreviousBets_removesUserFromScoreBetsSummary() throws Exception {
+    void deletePreviousBets_removesUserFromScoreBetsSummary() {
         String username = "john_doe";
-        String expectedDeleteQuery = "username=eq." + username + "&or=(is_locked.eq.false,is_locked.is.null)";
-        String expectedGetQuery = "betters.cs.%5B%22" + username + "%22%5D&or=(is_locked.eq.false,is_locked.is.null)";
 
-        String scoreBetsResponse = "[{\"bet_value\":\"0,1\",\"betters\":[\"john_doe\",\"jane_doe\"],\"is_locked\":false}]";
+        DSLContext dsl = DSL.using(SQLDialect.POSTGRES);
 
-        when(mockSupabaseService.delete(Mockito.eq(TABLE_USER_BETS), Mockito.eq(expectedDeleteQuery))).thenReturn(null);
-        when(mockSupabaseService.get(Mockito.eq(TABLE_PROP_BETS_SUMMARY), Mockito.eq(expectedGetQuery))).thenReturn("[]");
-        when(mockSupabaseService.get(Mockito.eq(TABLE_SCORE_BETS_SUMMARY), Mockito.eq(expectedGetQuery))).thenReturn(scoreBetsResponse);
-        when(mockSupabaseService.patch(Mockito.eq(TABLE_SCORE_BETS_SUMMARY), Mockito.anyString(), Mockito.anyString())).thenReturn(null);
+        var propRecords = dsl.newResult(PROPBETS_SUMMARY);
+        var scoreRecords = dsl.newResult(SCOREBETS_SUMMARY);
 
-        dataService.deletePreviousBets(username);
+        ScorebetsSummaryRecord scoreRecord = mock(ScorebetsSummaryRecord.class);
 
-        ArgumentCaptor<String> queryCaptor = ArgumentCaptor.forClass(String.class);
-        ArgumentCaptor<String> bodyCaptor = ArgumentCaptor.forClass(String.class);
+        doReturn(new String[]{"john_doe", "jane_doe"})
+                .when(scoreRecord)
+                .get(SCOREBETS_SUMMARY.BETTERS);
 
-        Mockito.verify(mockSupabaseService, Mockito.times(1))
-               .patch(Mockito.eq(TABLE_SCORE_BETS_SUMMARY), queryCaptor.capture(), bodyCaptor.capture());
+        scoreRecords.add(scoreRecord);
 
-        verify("Query: " + queryCaptor.getValue() + "\nBody: " + bodyCaptor.getValue());
+        var deleteQuery = mockDslContext.deleteFrom(USER_BETS)
+                                        .where(USER_BETS.USERNAME.eq(username))
+                                        .and(USER_BETS.IS_LOCKED.eq(false)
+                                                                .or(USER_BETS.IS_LOCKED.isNull()));
+
+        var propQuery = mockDslContext.selectFrom(PROPBETS_SUMMARY)
+                                      .where(PROPBETS_SUMMARY.IS_LOCKED.eq(false)
+                                                                       .or(PROPBETS_SUMMARY.IS_LOCKED.isNull()))
+                                      .and(DSL.condition(
+                                              "{0} @> ARRAY[{1}]::text[]",
+                                              PROPBETS_SUMMARY.BETTERS,
+                                              DSL.val(username)
+                                      ));
+
+        var scoreQuery = mockDslContext.selectFrom(SCOREBETS_SUMMARY)
+                                       .where(SCOREBETS_SUMMARY.IS_LOCKED.eq(false)
+                                                                         .or(SCOREBETS_SUMMARY.IS_LOCKED.isNull()))
+                                       .and(DSL.condition(
+                                               "{0} @> ARRAY[{1}]::text[]",
+                                               SCOREBETS_SUMMARY.BETTERS,
+                                               DSL.val(username)
+                                       ));
+
+        doReturn(1)
+                .when(deleteQuery)
+                .execute();
+        doReturn(propRecords)
+                .when(propQuery)
+                .fetch();
+        doReturn(scoreRecords)
+                .when(scoreQuery)
+                .fetch();
+
+        dataService.deletePreviousBets(mockDslContext, username);
+
+        Mockito.verify(deleteQuery).execute();
+        Mockito.verify(propQuery).fetch();
+        Mockito.verify(scoreQuery).fetch();
+
+        Mockito.<ScorebetsSummaryRecord>verify(scoreRecord)
+               .set(
+                       Mockito.eq(SCOREBETS_SUMMARY.BETTERS),
+                       Mockito.argThat(betters ->
+                                               Arrays.equals(betters, new String[]{"jane_doe"})
+                       )
+               );
+
+        Mockito.<ScorebetsSummaryRecord>verify(scoreRecord).update();
+        Mockito.<ScorebetsSummaryRecord>verify(scoreRecord, Mockito.never()).delete();
     }
 
     @Test
-    void deletePreviousBets_deletesScoreBetsSummaryWhenUserIsOnlyBetter() throws Exception {
+    void deletePreviousBets_deletesScoreBetsSummaryWhenUserIsOnlyBetter() {
         String username = "john_doe";
-        String expectedDeleteQuery = "username=eq." + username + "&or=(is_locked.eq.false,is_locked.is.null)";
-        String expectedGetQuery = "betters.cs.%5B%22" + username + "%22%5D&or=(is_locked.eq.false,is_locked.is.null)";
 
-        String scoreBetsResponse = "[{\"bet_value\":\"1,2\",\"betters\":[\"john_doe\"],\"is_locked\":false}]";
+        DSLContext dsl = DSL.using(SQLDialect.POSTGRES);
 
-        when(mockSupabaseService.delete(Mockito.eq(TABLE_USER_BETS), Mockito.eq(expectedDeleteQuery))).thenReturn(null);
-        when(mockSupabaseService.get(Mockito.eq(TABLE_PROP_BETS_SUMMARY), Mockito.eq(expectedGetQuery))).thenReturn("[]");
-        when(mockSupabaseService.get(Mockito.eq(TABLE_SCORE_BETS_SUMMARY), Mockito.eq(expectedGetQuery))).thenReturn(scoreBetsResponse);
-        when(mockSupabaseService.delete(Mockito.eq(TABLE_SCORE_BETS_SUMMARY), Mockito.anyString())).thenReturn(null);
+        var propRecords = dsl.newResult(PROPBETS_SUMMARY);
+        var scoreRecords = dsl.newResult(SCOREBETS_SUMMARY);
 
-        dataService.deletePreviousBets(username);
+        ScorebetsSummaryRecord scoreRecord = mock(ScorebetsSummaryRecord.class);
 
-        ArgumentCaptor<String> queryCaptor = ArgumentCaptor.forClass(String.class);
+        doReturn(new String[]{username}).when(scoreRecord).get(SCOREBETS_SUMMARY.BETTERS);
 
-        Mockito.verify(mockSupabaseService, Mockito.times(1))
-               .delete(Mockito.eq(TABLE_SCORE_BETS_SUMMARY), queryCaptor.capture());
+        scoreRecords.add(scoreRecord);
 
-        verify("Delete query: " + queryCaptor.getValue());
+        var deleteQuery = mockDslContext.deleteFrom(USER_BETS)
+                                        .where(USER_BETS.USERNAME.eq(username))
+                                        .and(USER_BETS.IS_LOCKED.eq(false).or(USER_BETS.IS_LOCKED.isNull()));
+
+        var propQuery = mockDslContext.selectFrom(PROPBETS_SUMMARY)
+                                      .where(PROPBETS_SUMMARY.IS_LOCKED.eq(false).or(PROPBETS_SUMMARY.IS_LOCKED.isNull()))
+                                      .and(DSL.condition("{0} @> ARRAY[{1}]::text[]", PROPBETS_SUMMARY.BETTERS, DSL.val(username)));
+
+        var scoreQuery = mockDslContext.selectFrom(SCOREBETS_SUMMARY)
+                                       .where(SCOREBETS_SUMMARY.IS_LOCKED.eq(false).or(SCOREBETS_SUMMARY.IS_LOCKED.isNull()))
+                                       .and(DSL.condition("{0} @> ARRAY[{1}]::text[]", SCOREBETS_SUMMARY.BETTERS, DSL.val(username)));
+
+        doReturn(1).when(deleteQuery).execute();
+        doReturn(propRecords).when(propQuery).fetch();
+        doReturn(scoreRecords).when(scoreQuery).fetch();
+
+        dataService.deletePreviousBets(mockDslContext, username);
+
+        Mockito.verify(deleteQuery).execute();
+        Mockito.verify(propQuery).fetch();
+        Mockito.verify(scoreQuery).fetch();
+
+        Mockito.verify(scoreRecord).delete();
+        Mockito.verify(scoreRecord, never()).update();
     }
 
     @Test
