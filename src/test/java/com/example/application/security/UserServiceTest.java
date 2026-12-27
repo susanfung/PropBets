@@ -20,7 +20,6 @@ import static com.example.application.jooq.tables.UserProfile.USER_PROFILE;
 import static org.approvaltests.Approvals.verify;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
@@ -41,16 +40,15 @@ class UserServiceTest {
     }
 
     @Test
-    void saveUser() throws Exception {
+    void saveUser() {
         String username = "john_doe";
-        when(mockSupabaseService.post(eq("user_profile"), any())).thenReturn("{\"username\":\"john_doe\"}");
 
         userService.saveUser(username);
 
-        ArgumentCaptor<String> tableCaptor = ArgumentCaptor.forClass(String.class);
-        ArgumentCaptor<String> jsonCaptor = ArgumentCaptor.forClass(String.class);
-        Mockito.verify(mockSupabaseService).post(tableCaptor.capture(), jsonCaptor.capture());
-        verify(jsonCaptor.getValue());
+        verify(mockDslContext.insertInto(USER_PROFILE)
+                             .set(USER_PROFILE.USERNAME, username)
+                             .set(USER_PROFILE.ROLE, "user")
+                             .execute());
     }
 
     @Test

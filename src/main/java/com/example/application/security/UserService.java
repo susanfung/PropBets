@@ -2,13 +2,11 @@ package com.example.application.security;
 
 import com.example.application.supabase.SupabaseService;
 import org.jooq.DSLContext;
-import org.jooq.Record;
 import org.json.JSONObject;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
-import java.util.Optional;
 
 import static com.example.application.jooq.tables.UserProfile.USER_PROFILE;
 
@@ -25,12 +23,10 @@ public class UserService {
     }
 
     public void saveUser(String username) {
-        String jsonBody = String.format("{\"username\":\"%s\",\"role\":\"user\"}", username);
-        try {
-            supabaseService.post("user_profile", jsonBody);
-        } catch (Exception e) {
-            throw new RuntimeException("Failed to save user to Supabase", e);
-        }
+        dslContext.insertInto(USER_PROFILE)
+                  .set(USER_PROFILE.USERNAME, username)
+                  .set(USER_PROFILE.ROLE, "user")
+                  .execute();
     }
 
     public void updateUser(String username, String name, byte[] profileImage) {
