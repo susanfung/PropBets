@@ -2,11 +2,10 @@ package com.example.application.security;
 
 import com.example.application.supabase.SupabaseService;
 import org.jooq.DSLContext;
-import org.json.JSONObject;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
-import java.net.URLEncoder;
-import java.nio.charset.StandardCharsets;
+
+import java.util.Optional;
 
 import static com.example.application.jooq.tables.UserProfile.USER_PROFILE;
 
@@ -29,45 +28,85 @@ public class UserService {
                   .execute();
     }
 
-    public void updateUser(String username, String name, byte[] profileImage, String contentType) {
+    public void updateUser(String username, String name,
+                       byte[] profileImage, String contentType) {
+
+        if (name == null && profileImage == null) {
+            return;
+        }
+
+        User currentUser = findUserByUsername(username);
+
+        if (currentUser == null) {
+            throw new IllegalStateException("User not found: " + username);
+        }
+
+        String oldImageUrl = currentUser.imageUrl().orElse(null);
+        String newImageUrl = oldImageUrl;
+        String newFileName = null;
+
+        if (profileImage != null) {
+            if (contentType == null || contentType.isBlank()) {
+                throw new IllegalArgumentException("Image content type is required");
+            }
+
+            newFileName = username + "_profile_" + System.currentTimeMillis();
+
+            try {
+                newImageUrl = supabaseService.uploadFile(
+                        PROFILE_IMAGES_BUCKET,
+                        newFileName,
+                        profileImage,
+                        contentType
+                );
+            } catch (Exception e) {
+                throw new RuntimeException("Failed to upload profile image", e);
+            }
+        }
+
+        User updatedUser = new User(
+                currentUser.username(),
+                currentUser.role(),
+                Optional.ofNullable(newImageUrl),
+                Optional.ofNullable(name != null ? name : currentUser.name().orElse(null))
+        );
         try {
-            JSONObject update = new JSONObject();
+            int rowsUpdated = dslContext.update(USER_PROFILE)
+                                        .set(USER_PROFILE.NAME, updatedUser.name().orElse(null))
+                                        .set(USER_PROFILE.IMAGE_URL, updatedUser.imageUrl().orElse(null))
+                                        .where(USER_PROFILE.USERNAME.eq(username))
+                                        .execute();
 
-            if (name != null) {
-                update.put("name", name);
+            if (rowsUpdated == 0) {
+                throw new IllegalStateException("User not found: " + username);
             }
-
-            if (profileImage != null) {
-                User currentUser = findUserByUsername(username);
-                if (currentUser != null && currentUser.imageUrl().isPresent()) {
-                    String oldImageUrl = currentUser.imageUrl().get();
-
-                    if (oldImageUrl != null && !oldImageUrl.isEmpty()) {
-                        try {
-                            String fileName = extractFileNameFromUrl(oldImageUrl);
-
-                            if (fileName != null) {
-                                supabaseService.deleteFile(PROFILE_IMAGES_BUCKET, fileName);
-                            }
-                        } catch (Exception e) {
-                            System.err.println("Failed to delete old profile image: " + e.getMessage());
-                        }
-                    }
+        } catch (RuntimeException e) {
+            if (newFileName != null) {
+                try {
+                    supabaseService.deleteFile(PROFILE_IMAGES_BUCKET, newFileName);
+                } catch (Exception cleanupException) {
+                    e.addSuppressed(cleanupException);
                 }
-
-                String fileName = username + "_profile_" + System.currentTimeMillis() + getFileExtension(contentType);
-                String imageUrl = supabaseService.uploadFile(PROFILE_IMAGES_BUCKET, fileName, profileImage, contentType != null ? contentType : "image/jpeg");
-                update.put("image_url", imageUrl);
             }
 
-            if (update.length() == 0) {
-                return;
-            }
+            throw e;
+        }
 
-            String encodedUsername = URLEncoder.encode(username, StandardCharsets.UTF_8);
-            supabaseService.patch("user_profile", "username=eq." + encodedUsername, update.toString());
-        } catch (Exception e) {
-            throw new RuntimeException("Failed to update user in Supabase", e);
+        if (profileImage != null && oldImageUrl != null && !oldImageUrl.isBlank()) {
+            try {
+                String oldFileName = extractFileNameFromUrl(oldImageUrl);
+
+                if (oldFileName != null) {
+                    supabaseService.deleteFile(
+                            PROFILE_IMAGES_BUCKET,
+                            oldFileName
+                    );
+                }
+            } catch (Exception e) {
+                System.err.println(
+                        "Failed to delete old profile image: " + e.getMessage()
+                );
+            }
         }
     }
 
@@ -77,20 +116,6 @@ public class UserService {
         String[] parts = url.split("/");
 
         return parts.length > 0 ? parts[parts.length - 1] : null;
-    }
-
-    private String getFileExtension(String contentType) {
-        if (contentType == null) return ".jpg";
-
-        switch (contentType.toLowerCase()) {
-            case "image/png": return ".png";
-            case "image/gif": return ".gif";
-            case "image/webp": return ".webp";
-            case "image/heic": return ".heic";
-            case "image/jpeg":
-            case "image/jpg":
-            default: return ".jpg";
-        }
     }
 
     public User findUserByUsername(String username) {

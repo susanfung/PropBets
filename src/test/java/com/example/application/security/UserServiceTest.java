@@ -2,24 +2,33 @@ package com.example.application.security;
 
 import com.example.application.supabase.SupabaseService;
 import org.jooq.DSLContext;
+import org.jooq.SQLDialect;
+import org.jooq.conf.Settings;
+import org.jooq.conf.StatementType;
+import org.jooq.impl.DSL;
+import org.jooq.tools.jdbc.MockConnection;
+import org.jooq.tools.jdbc.MockDataProvider;
+import org.jooq.tools.jdbc.MockResult;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Answers;
-import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.Mockito;
 import org.mockito.MockitoAnnotations;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.mockito.junit.jupiter.MockitoSettings;
 import org.mockito.quality.Strictness;
+import org.springframework.test.util.ReflectionTestUtils;
 
 import java.util.Optional;
 
 import static com.example.application.jooq.tables.UserProfile.USER_PROFILE;
 import static org.approvaltests.Approvals.verify;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
@@ -56,24 +65,73 @@ class UserServiceTest {
         String username = "john_doe";
         String name = "John Doe";
         byte[] profileImage = new byte[]{1, 2, 3};
+        String contentType = "image/jpeg";
 
-        when(mockSupabaseService.get(eq("user_profile"), any())).thenReturn(
-                "[{\"username\":\"john_doe\",\"image_url\":\"old_image.jpg\"}]");
+        String oldImageUrl =
+                "https://example.supabase.co/storage/v1/object/public/profile-images/old_image.jpg";
+        String newImageUrl =
+                "https://example.supabase.co/storage/v1/object/public/profile-images/new_image.jpg";
 
-        Mockito.doNothing().when(mockSupabaseService).deleteFile(any(), any());
-        when(mockSupabaseService.uploadFile(any(), any(), any(), any())).thenReturn("new_image_url.jpg");
+        StringBuilder executedSql = new StringBuilder();
 
-        when(mockSupabaseService.patch(eq("user_profile"), any(), any())).thenReturn(
-                "{\"username\":\"john_doe\",\"name\":\"John Doe\"}");
+        MockDataProvider provider = context -> {
+            executedSql.append(context.sql());
 
-        userService.updateUser(username, name, profileImage, null);
+            return new MockResult[]{new MockResult(1, null)};
+        };
 
-        ArgumentCaptor<String> tableCaptor = ArgumentCaptor.forClass(String.class);
-        ArgumentCaptor<String> queryCaptor = ArgumentCaptor.forClass(String.class);
-        ArgumentCaptor<String> jsonCaptor = ArgumentCaptor.forClass(String.class);
-        Mockito.verify(mockSupabaseService).patch(tableCaptor.capture(), queryCaptor.capture(), jsonCaptor.capture());
+        DSLContext testDslContext = DSL.using(
+                new MockConnection(provider),
+                SQLDialect.POSTGRES,
+                new Settings().withStatementType(StatementType.STATIC_STATEMENT)
+        );
 
-        verify(jsonCaptor.getValue());
+
+        ReflectionTestUtils.setField(
+                userService,
+                "dslContext",
+                testDslContext
+        );
+
+        User currentUser = new User(
+                username,
+                "user",
+                Optional.of(oldImageUrl),
+                Optional.of("Old Name")
+        );
+        UserService spyUserService = Mockito.spy(userService);
+
+        doReturn(currentUser)
+                .when(spyUserService)
+                .findUserByUsername(username);
+
+        when(mockSupabaseService.uploadFile(
+                anyString(),
+                anyString(),
+                any(byte[].class),
+                eq(contentType)
+        )).thenReturn(newImageUrl);
+
+        spyUserService.updateUser(
+                username,
+                name,
+                profileImage,
+                contentType
+        );
+
+        verify(executedSql.toString());
+
+        Mockito.verify(mockSupabaseService).uploadFile(
+                anyString(),
+                anyString(),
+                eq(profileImage),
+                eq(contentType)
+        );
+
+        Mockito.verify(mockSupabaseService).deleteFile(
+                anyString(),
+                eq("old_image.jpg")
+        );
     }
 
     @Test

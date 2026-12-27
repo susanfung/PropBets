@@ -1,1 +1,1 @@
-{"image_url":"new_image_url.jpg","name":"John Doe"}
+update "public"."user_profile" set "name" = 'John Doe', "image_url" = 'https://example.supabase.co/storage/v1/object/public/profile-images/new_image.jpg' where "public"."user_profile"."username" = 'john_doe'
